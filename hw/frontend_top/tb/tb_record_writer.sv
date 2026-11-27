@@ -52,7 +52,7 @@ module tb_record_writer;
 
     orb_record_writer #(.IMG_W(320), .IMG_H(240), .REC_AW(3)) dut_a (
         .clk(clk), .rst(a_rst),
-        .frame_start(a_fstart), .frame_done(a_fdone),
+        .frame_start(a_fstart), .frame_done(a_fdone), .abort_emit(1'b0),
         .frame_id(a_fid), .frame_timestamp_ns(a_fts),
         .feat_valid(a_fvalid), .feat_level(a_flvl),
         .feat_x(a_fx), .feat_y(a_fy), .feat_score(a_fsc),
@@ -111,7 +111,7 @@ module tb_record_writer;
         .REC_AW (B_REC_AW)
     ) dut_b (
         .clk(clk), .rst(b_rst),
-        .frame_start(b_fstart), .frame_done(b_fdone),
+        .frame_start(b_fstart), .frame_done(b_fdone), .abort_emit(1'b0),
         .frame_id(b_fid), .frame_timestamp_ns(b_fts),
         .feat_valid(b_fvalid), .feat_level(b_flvl),
         .feat_x(b_fx), .feat_y(b_fy), .feat_score(b_fsc),
@@ -147,7 +147,6 @@ module tb_record_writer;
         .ENABLE_EXTRACTOR (1),
         .N_SECT           (vslam_cfg_pkg::N_SECT),
         .KP_FIFO_AW       (8),
-        .WIN_FIFO_AW      (vslam_cfg_pkg::WIN_FIFO_AW),
         .OUT_FIFO_AW      (vslam_cfg_pkg::OUT_FIFO_AW),
         .PATTERN_FILE     (vslam_cfg_pkg::PATTERN_FILE)
     ) dut_c_fe (
@@ -164,12 +163,13 @@ module tb_record_writer;
         .feat_valid(c_fe_valid), .feat_level(c_fe_lvl),
         .feat_x(c_fe_x), .feat_y(c_fe_y), .feat_score(c_fe_sc),
         .feat_quad(c_fe_q), .feat_sector(c_fe_sec), .feat_desc(c_fe_desc),
-        .busy(c_fe_busy)
+        .busy(c_fe_busy),
+        .kp_ovf(), .arb_ovf()
     );
 
     orb_record_writer #(.IMG_W(CW), .IMG_H(CH), .REC_AW(8)) dut_c_rw (
         .clk(clk), .rst(c_rst),
-        .frame_start(c_fstart), .frame_done(c_fdone),
+        .frame_start(c_fstart), .frame_done(c_fdone), .abort_emit(1'b0),
         .frame_id(32'd77), .frame_timestamp_ns(64'd987654321),
         .feat_valid(c_fe_valid), .feat_level(c_fe_lvl),
         .feat_x(c_fe_x), .feat_y(c_fe_y), .feat_score(c_fe_sc),

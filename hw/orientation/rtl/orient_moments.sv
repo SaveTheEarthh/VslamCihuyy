@@ -17,7 +17,7 @@
 // always be consistent with each other).
 // -----------------------------------------------------------------------------
 module orient_moments #(
-    parameter int PIX_W = 8,
+    parameter int PIX_W = vslam_cfg_pkg::PIX_W,
     parameter int TAG_W = 1,
     parameter int SW    = PIX_W + 6,
     parameter int MCW   = PIX_W + 11,

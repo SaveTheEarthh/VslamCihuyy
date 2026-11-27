@@ -70,7 +70,7 @@ def run_gen(args):
     pattern = make_pattern(seed=CFG.PATTERN_SEED)
     dump_pattern_rom(pattern, pat_path)
 
-    ori_mod = OrientationModule(n_sectors=CFG.N_SECT, rounding="paper", tan_frac_bits=8)
+    ori_mod = OrientationModule(n_sectors=CFG.N_SECT, rounding="paper", tan_frac_bits=CFG.ORIENT_TAN_FRAC)
 
     meta = {
         "input": args.input,

@@ -1,5 +1,7 @@
 +incdir+hw/orientation/rtl
++incdir+hw/rbrief/rtl
 common/rtl/vslam_cfg_pkg.sv
+hw/matcher/rtl/orb_match_pkg.sv
 hw/pyramid/rtl/orb_input_fifo.sv
 hw/pyramid/rtl/orb_pyr_scaler.sv
 hw/pyramid/rtl/orb_image_pyramid.sv
@@ -23,4 +25,10 @@ hw/orientation/rtl/kp_match.sv
 hw/orientation/rtl/orient_top.sv
 hw/rbrief/rtl/trig_decoder.sv
 hw/rbrief/rtl/rbrief.sv
+hw/rbrief/rtl/rbrief_fast.sv
 hw/rbrief/rtl/rbrief_top.sv
+hw/frontend_top/rtl/orb_extractor_ip.sv
+hw/matcher/rtl/orb_lane.sv
+hw/matcher/rtl/orb_match_core.sv
+hw/matcher/rtl/orb_match_top.sv
+hw/frontend_top/rtl/vslam_pl_top.sv

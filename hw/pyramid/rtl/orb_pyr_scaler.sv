@@ -29,9 +29,9 @@
 `timescale 1ns/1ps
 
 module orb_pyr_scaler #(
-    parameter IMG_W = 640,   // input width  (>= 2)
-    parameter IMG_H = 480,   // input height (>= 2)
-    parameter ROUND = 1      // 1: round-half-up (acc+12)/25, 0: floor acc/25
+    parameter IMG_W = vslam_cfg_pkg::IMG_W,     // input width  (>= 2)
+    parameter IMG_H = vslam_cfg_pkg::IMG_H,     // input height (>= 2)
+    parameter ROUND = vslam_cfg_pkg::PYR_ROUND  // 1: round-half-up (acc+12)/25, 0: floor acc/25
 )(
     input  wire        clk,
     input  wire        rst,

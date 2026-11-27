@@ -44,6 +44,11 @@ from fractions import Fraction
 
 import numpy as np
 
+_COMMON_MODEL = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../common/model"))
+if _COMMON_MODEL not in sys.path:
+    sys.path.insert(0, _COMMON_MODEL)
+from vslam_cfg import CFG
+
 PERIOD = 6          # input pixels per modulo period
 OUT_PER_PERIOD = 5  # valid outputs per period (x6 in 0..4)
 W_SUM = 25          # sum of the four bilinear weights
@@ -231,8 +236,8 @@ def main():
                     help="deterministic pseudo-random test image, e.g. 640x480")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--outdir", default="golden_out")
-    ap.add_argument("--levels", type=int, default=4)
-    ap.add_argument("--rounding", choices=["round", "floor"], default="round")
+    ap.add_argument("--levels", type=int, default=int(CFG.PYR_LEVELS))
+    ap.add_argument("--rounding", choices=["round", "floor"], default=("round" if CFG.PYR_ROUND else "floor"))
     ap.add_argument("--selftest", action="store_true")
     args = ap.parse_args()
 

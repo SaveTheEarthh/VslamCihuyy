@@ -51,9 +51,9 @@ endmodule
 // ----------------------------------------------------------------------------
 module TB_Frontend;
 
-    parameter IMG_W       = 480;        
-    parameter IMG_H       = 640;
-    parameter THR         = 20;         
+    parameter IMG_W       = vslam_cfg_pkg::UNIT_TB_IMG_W;
+    parameter IMG_H       = vslam_cfg_pkg::UNIT_TB_IMG_H;
+    parameter THR         = vslam_cfg_pkg::FAST_THR;
     parameter KP_DEPTH    = 65536;      
     parameter TIMEOUT_CYC = 100000;     
 
@@ -93,7 +93,7 @@ module TB_Frontend;
     wire        l0_kp_valid, l1_kp_valid, l2_kp_valid, l3_kp_valid;
     wire [35:0] l0_kp_data,  l1_kp_data,  l2_kp_data,  l3_kp_data;
 
-    orb_frontend_top #(.IMG_W(IMG_W), .IMG_H(IMG_H), .ROUND(1), .ENABLE_EXTRACTOR(0)) dut (
+    orb_frontend_top #(.IMG_W(IMG_W), .IMG_H(IMG_H), .ROUND(vslam_cfg_pkg::PYR_ROUND), .ENABLE_EXTRACTOR(0)) dut (
         .clk(clk), .rst(rst),
         .in_valid(in_valid), .in_pixel(in_pixel), .thr(THR[7:0]),
         .l0_g_valid(l0_g_valid),   .l0_g_pixel(l0_g_pixel),
@@ -107,7 +107,8 @@ module TB_Frontend;
         .l2_kp_valid(l2_kp_valid), .l2_kp_data(l2_kp_data),
         .l3_g_valid(l3_g_valid),   .l3_g_pixel(l3_g_pixel),
         .l3_fs_valid(l3_fs_valid), .l3_fs_score(l3_fs_score),
-        .l3_kp_valid(l3_kp_valid), .l3_kp_data(l3_kp_data)
+        .l3_kp_valid(l3_kp_valid), .l3_kp_data(l3_kp_data),
+        .kp_ovf(),                 .arb_ovf()
     );
 
     // ========================================================================

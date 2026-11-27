@@ -195,6 +195,81 @@ def write_frame_bin(
         f.write(b"".join(chunks))
 
 
+MATCH_COORD_FIELD_BITS = 20  # orb_match_pkg: x/y/r fields are 20 bits (signed Q11.8 for x/y)
+
+
+def orb_ratio_table(ratio: float) -> np.ndarray:
+    """ratio_lim[257] in float32, bit-exact mirror of orb_ratio_table() in hw/matcher/hls/orb_match.h."""
+    r32 = np.float32(ratio)
+    lim = []
+    for s in range(int(CFG.MATCH_LIM_LEN)):
+        n = 0
+        thresh = np.float32(np.float32(s) * r32)
+        while n <= 256 and (ratio <= 0.0 or np.float32(n) < thresh):
+            n += 1
+        lim.append(n)
+    return np.array(lim, dtype=np.uint16)
+
+
+def _check_coord_budget(int_bits: int, frac_bits: int) -> None:
+    if 1 + int_bits + frac_bits > MATCH_COORD_FIELD_BITS:
+        raise ValueError(
+            f"Buffer-B coord Q{int_bits}.{frac_bits} needs {1 + int_bits + frac_bits} bits "
+            f"(signed) > {MATCH_COORD_FIELD_BITS}-bit orb_match_top field"
+        )
+
+
+def _pack_signed_q(val: float, int_bits: int, frac_bits: int) -> int:
+    """Signed Qm.n -> 20-bit two's complement field; raises ValueError on overflow (no silent wrap)."""
+    _check_coord_budget(int_bits, frac_bits)
+    q = int(round(float(val) * (1 << frac_bits)))
+    lim = 1 << (MATCH_COORD_FIELD_BITS - 1)
+    if not (-lim <= q < lim):
+        raise ValueError(f"coordinate {val} out of signed Q{int_bits}.{frac_bits} range")
+    return q & ((1 << MATCH_COORD_FIELD_BITS) - 1)
+
+
+def pack_train_meta_q11_8(
+    x: float, y: float, angle_u16: int, level: int, valid: bool = True,
+    coord_int_bits: int = CFG.BUF_B_COORD_INT_BITS, coord_frac_bits: int = CFG.BUF_B_COORD_FRAC_BITS,
+) -> int:
+    """Train meta u64: [19:0] x [39:20] y [55:40] angle16 [58:56] level [63] valid."""
+    return (
+        _pack_signed_q(x, coord_int_bits, coord_frac_bits)
+        | (_pack_signed_q(y, coord_int_bits, coord_frac_bits) << 20)
+        | ((int(angle_u16) & 0xFFFF) << 40)
+        | ((int(level) & 0x7) << 56)
+        | ((1 if valid else 0) << 63)
+    )
+
+
+def pack_query_meta_q11_8(
+    x: float, y: float, r: float, angle_u16: int, lo: int, hi: int, min_lvl: int, max_lvl: int,
+    use_window: bool = True, valid: bool = True,
+    coord_int_bits: int = CFG.BUF_B_COORD_INT_BITS, coord_frac_bits: int = CFG.BUF_B_COORD_FRAC_BITS,
+) -> Tuple[int, int]:
+    """Query meta (m0, m1). m0: [19:0] x [39:20] y [59:40] r. m1: [15:0] ang [31:16] lo [47:32] hi
+    [50:48] min_lvl [53:51] max_lvl [62] use_win [63] valid."""
+    rq = int(round(float(r) * (1 << coord_frac_bits)))
+    if not (0 <= rq < (1 << MATCH_COORD_FIELD_BITS)):
+        raise ValueError(f"window radius {r} out of unsigned Q.{coord_frac_bits} 20-bit range")
+    m0 = (
+        _pack_signed_q(x, coord_int_bits, coord_frac_bits)
+        | (_pack_signed_q(y, coord_int_bits, coord_frac_bits) << 20)
+        | (rq << 40)
+    )
+    m1 = (
+        (int(angle_u16) & 0xFFFF)
+        | ((int(lo) & 0xFFFF) << 16)
+        | ((int(hi) & 0xFFFF) << 32)
+        | ((int(min_lvl) & 0x7) << 48)
+        | ((int(max_lvl) & 0x7) << 51)
+        | ((1 if use_window else 0) << 62)
+        | ((1 if valid else 0) << 63)
+    )
+    return m0, m1
+
+
 def pack_matcher_buffer_b(
     keypoints_l0: List[Dict],
     descriptors: np.ndarray,
@@ -206,20 +281,8 @@ def pack_matcher_buffer_b(
     coord_int_bits: int = CFG.BUF_B_COORD_INT_BITS,
     coord_frac_bits: int = CFG.BUF_B_COORD_FRAC_BITS,
 ) -> Dict:
-    """Pack train features sorted by grid_w x grid_h cell with Q(m.n) coords and ratio_lim[257]."""
-    coord_bits = coord_int_bits + coord_frac_bits
-    coord_scale = float(1 << coord_frac_bits)
-    coord_mask = (1 << coord_bits) - 1
-    cx_bits = max(1, (grid_w - 1).bit_length())
-    cy_bits = max(1, (grid_h - 1).bit_length())
-    total_bits = 2 * coord_bits + 16 + cx_bits + cy_bits
-    if total_bits > 64:
-        raise ValueError(
-            f"Buffer-B metadata requires {total_bits} bits (> 64): "
-            f"2*Q{coord_int_bits}.{coord_frac_bits} + angle16 + {grid_w}x{grid_h} cell"
-        )
-    cx_mask = (1 << cx_bits) - 1
-    cy_mask = (1 << cy_bits) - 1
+    """Pack train features (grid-cell sorted) as PL orb_match_top 40-byte train records (signed Q11.8)."""
+    _check_coord_budget(coord_int_bits, coord_frac_bits)
 
     indexed = []
     for idx, kp in enumerate(keypoints_l0):
@@ -229,26 +292,104 @@ def pack_matcher_buffer_b(
     indexed.sort(key=lambda item: (item[0], item[1], item[2]))
 
     buf = bytearray()
-    sorted_indices = []
-    for cx, cy, orig_idx, kp in indexed:
-        xq = int(round(kp["x_l0"] * coord_scale)) & coord_mask
-        yq = int(round(kp["y_l0"] * coord_scale)) & coord_mask
-        ang = int(kp["angle_u16"]) & 0xFFFF
-        meta = (
-            xq
-            | (yq << coord_bits)
-            | (ang << (2 * coord_bits))
-            | ((cx & cx_mask) << (2 * coord_bits + 16))
-            | ((cy & cy_mask) << (2 * coord_bits + 16 + cx_bits))
+    sorted_indices: List[int] = []
+    train_meta: List[int] = []
+    cell_ranges: Dict[Tuple[int, int], Tuple[int, int]] = {}
+    for pos, (cx, cy, orig_idx, kp) in enumerate(indexed):
+        meta = pack_train_meta_q11_8(
+            kp["x_l0"], kp["y_l0"], kp["angle_u16"], kp["level"], True,
+            coord_int_bits, coord_frac_bits,
         )
         buf.extend(np.ascontiguousarray(descriptors[orig_idx], dtype=np.uint8).tobytes())
         buf.extend(RECORD_META_STRUCT.pack(meta))
         sorted_indices.append(orig_idx)
+        train_meta.append(meta)
+        lo, _ = cell_ranges.get((cx, cy), (pos, pos))
+        cell_ranges[(cx, cy)] = (lo, pos + 1)
 
-    ratio_lim = np.array([min(256, int(math.floor(d * ratio))) for d in range(257)], dtype=np.uint16)
     return {
         "train_bytes": bytes(buf),
+        "train_meta_u64": np.array(train_meta, dtype=np.uint64),
         "sorted_indices": sorted_indices,
-        "ratio_lim": ratio_lim,
+        "ratio_lim": orb_ratio_table(ratio),
         "grid_dims": (grid_w, grid_h),
+        "cell_ranges": cell_ranges,
     }
+
+
+def pack_matcher_job_stream(
+    train_kps_l0: List[Dict],
+    train_descs: np.ndarray,
+    query_kps_l0: List[Dict],
+    query_descs: np.ndarray,
+    width: int,
+    height: int,
+    ratio: float = CFG.MATCH_INIT_RATIO,
+    win_r: float = CFG.MATCH_WIN_R,
+    th_dist: int = CFG.MATCH_TH_DIST,
+    one_to_one: bool = bool(CFG.MATCH_ONE_TO_ONE),
+    check_orient: bool = bool(CFG.MATCH_CHECK_ORIENT),
+    use_window: bool = True,
+    same_level_only: bool = True,
+    grid_w: int = CFG.BUF_B_GRID_W,
+    grid_h: int = CFG.BUF_B_GRID_H,
+    coord_int_bits: int = CFG.BUF_B_COORD_INT_BITS,
+    coord_frac_bits: int = CFG.BUF_B_COORD_FRAC_BITS,
+) -> Dict:
+    """Build the full orb_match_top DMA1 stream: ratio_lim[257] + 5*n_train + 6*n_query u64 words.
+
+    Output index of orb_match_top refers to the SORTED train order (sorted_train_indices maps back).
+    """
+    buf_b = pack_matcher_buffer_b(
+        train_kps_l0, train_descs, width, height, ratio, grid_w, grid_h, coord_int_bits, coord_frac_bits,
+    )
+    n_train = len(train_kps_l0)
+    n_query = len(query_kps_l0)
+    words: List[int] = [int(v) for v in buf_b["ratio_lim"]]
+
+    train_desc_sorted = np.zeros((n_train, 32), dtype=np.uint8)
+    for pos, orig_idx in enumerate(buf_b["sorted_indices"]):
+        train_desc_sorted[pos] = train_descs[orig_idx]
+        words.extend(int(w) for w in np.frombuffer(train_desc_sorted[pos].tobytes(), dtype="<u8"))
+        words.append(int(buf_b["train_meta_u64"][pos]))
+
+    q_m0: List[int] = []
+    q_m1: List[int] = []
+    for i, kp in enumerate(query_kps_l0):
+        lvl = int(kp["level"])
+        min_lvl, max_lvl = (lvl, lvl) if same_level_only else (0, int(CFG.PYR_LEVELS) - 1)
+        m0, m1 = pack_query_meta_q11_8(
+            kp["x_l0"], kp["y_l0"], win_r, kp["angle_u16"], 0, n_train, min_lvl, max_lvl,
+            use_window, True, coord_int_bits, coord_frac_bits,
+        )
+        words.extend(int(w) for w in np.frombuffer(np.ascontiguousarray(query_descs[i], dtype=np.uint8).tobytes(), dtype="<u8"))
+        words.append(m0)
+        words.append(m1)
+        q_m0.append(m0)
+        q_m1.append(m1)
+
+    assert len(words) == int(CFG.MATCH_LIM_LEN) + 5 * n_train + 6 * n_query
+    return {
+        "stream_u64": np.array(words, dtype=np.uint64),
+        "n_train": n_train,
+        "n_query": n_query,
+        "th_dist": int(th_dist),
+        "one_to_one": bool(one_to_one),
+        "check_orient": bool(check_orient),
+        "ratio_lim": buf_b["ratio_lim"],
+        "train_meta_u64": buf_b["train_meta_u64"],
+        "query_meta0": q_m0,
+        "query_meta1": q_m1,
+        "sorted_train_indices": buf_b["sorted_indices"],
+        "train_descs_sorted": train_desc_sorted,
+    }
+
+
+def unpack_matcher_output(raw_words) -> List[Tuple[int, int]]:
+    """Decode orb_match_top m_axis u32 words -> (train_idx or -1, hamming_dist) per query."""
+    out: List[Tuple[int, int]] = []
+    for w in raw_words:
+        w = int(w)
+        raw_idx = w & 0xFFFF
+        out.append((-1 if raw_idx == 0xFFFF else raw_idx, (w >> 16) & 0xFFFF))
+    return out

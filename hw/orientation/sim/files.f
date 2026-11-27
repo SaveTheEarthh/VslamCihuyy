@@ -1,6 +1,7 @@
 // iverilog command file.  Run from hw/orientation/sim (paths are relative to that folder).
 +incdir+../rtl
 +incdir+.
+../../../common/rtl/vslam_cfg_pkg.sv
 ../rtl/pipelined_adder_tree.sv
 ../rtl/orient_linebuf.sv
 ../rtl/orient_colsum.sv

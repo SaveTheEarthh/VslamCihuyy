@@ -97,7 +97,6 @@ module tb_system_top;
         .ENABLE_EXTRACTOR (vslam_cfg_pkg::ENABLE_EXTRACTOR),
         .N_SECT           (vslam_cfg_pkg::N_SECT),
         .KP_FIFO_AW       (vslam_cfg_pkg::KP_FIFO_AW),
-        .WIN_FIFO_AW      (vslam_cfg_pkg::SIM_WIN_FIFO_AW),
         .OUT_FIFO_AW      (vslam_cfg_pkg::OUT_FIFO_AW),
         .PATTERN_FILE     (vslam_cfg_pkg::PATTERN_FILE)
     ) dut (
@@ -144,7 +143,9 @@ module tb_system_top;
         .feat_quad     (feat_quad),
         .feat_sector   (feat_sector),
         .feat_desc     (feat_desc),
-        .busy          (busy)
+        .busy          (busy),
+        .kp_ovf        (),
+        .arb_ovf       ()
     );
 
     // ---- Reference memories ------------------------------------------------

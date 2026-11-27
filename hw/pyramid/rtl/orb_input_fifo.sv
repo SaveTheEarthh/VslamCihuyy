@@ -25,8 +25,8 @@
 `timescale 1ns/1ps
 
 module orb_input_fifo #(
-    parameter S_DATA_W = 32,      // AXI-Stream width: 8, 16, 32, 64 ...
-    parameter DEPTH    = 1024     // FIFO depth in beats (words), power of two
+    parameter S_DATA_W = vslam_cfg_pkg::AXIS_PIX_W,     // AXI-Stream width: 8, 16, 32, 64 ...
+    parameter DEPTH    = vslam_cfg_pkg::IN_FIFO_DEPTH   // FIFO depth in beats (words), power of two
 )(
     input  wire                  clk,
     input  wire                  rst,

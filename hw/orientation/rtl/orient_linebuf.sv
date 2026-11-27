@@ -14,8 +14,8 @@
 // Latency: 2 clocks.  `tag` is a sideband that travels with the column.
 // -----------------------------------------------------------------------------
 module orient_linebuf #(
-    parameter int PIX_W = 8,
-    parameter int IMG_W = 640,
+    parameter int PIX_W = vslam_cfg_pkg::PIX_W,
+    parameter int IMG_W = vslam_cfg_pkg::IMG_W,
     parameter int CW    = $clog2(IMG_W),
     parameter int TAG_W = 1
 )(

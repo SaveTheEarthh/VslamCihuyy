@@ -9,9 +9,10 @@
 // One FIFO entry is popped per window clock at most.
 // -----------------------------------------------------------------------------
 module kp_match #(
-    parameter int CW    = 7,
-    parameter int RW    = 6,
-    parameter int SEC_W = 4
+    parameter int CW    = $clog2(vslam_cfg_pkg::IMG_W),
+    parameter int RW    = $clog2(vslam_cfg_pkg::IMG_H),
+    parameter int SEC_W = $clog2(vslam_cfg_pkg::N_SECT / 4),
+    parameter int AUX_W = 1
 )(
     input  logic              clk,
     input  logic              rst_n,
@@ -25,13 +26,15 @@ module kp_match #(
     input  logic              kp_valid,         // = !empty
     input  logic [CW-1:0]     kp_x,
     input  logic [RW-1:0]     kp_y,
+    input  logic [AUX_W-1:0]  kp_aux,
     output logic              kp_pop,
     // to BRIEF
     output logic              out_valid,
     output logic [CW-1:0]     out_x,
     output logic [RW-1:0]     out_y,
     output logic [1:0]        out_quad,
-    output logic [SEC_W-1:0]  out_sector
+    output logic [SEC_W-1:0]  out_sector,
+    output logic [AUX_W-1:0]  out_aux
 );
     logic match, stale;
     assign match  = kp_valid && (kp_x == res_x) && (kp_y == res_y);
@@ -41,8 +44,12 @@ module kp_match #(
     always_ff @(posedge clk) begin
         if (!rst_n) begin
             out_valid <= 1'b0;
+            out_aux   <= '0;
         end else begin
             out_valid <= res_valid && match;
+            if (res_valid && match) begin
+                out_aux <= kp_aux;
+            end
         end
         if (res_valid && match) begin
             out_x      <= res_x;

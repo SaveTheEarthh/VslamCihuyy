@@ -43,7 +43,12 @@ import sys
 
 import numpy as np
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../pyramid/model"))
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_COMMON_MODEL = os.path.normpath(os.path.join(_HERE, "../../../common/model"))
+if _COMMON_MODEL not in sys.path:
+    sys.path.insert(0, _COMMON_MODEL)
+sys.path.insert(0, os.path.join(_HERE, "../../pyramid/model"))
+from vslam_cfg import CFG
 from orb_pyramid_golden import write_hex
 
 RING = [(0, -3), (1, -3), (2, -2), (3, -1), (3, 0), (3, 1), (2, 2), (1, 3),
@@ -107,7 +112,7 @@ def main():
                                  formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--dir", default="imageTest",
                     help="folder with levelN_pixels.hex and manifest.json")
-    ap.add_argument("--fast-thr", type=int, default=20)
+    ap.add_argument("--fast-thr", type=int, default=int(CFG.FAST_THR))
     args = ap.parse_args()
 
     man = json.load(open(os.path.join(args.dir, "manifest.json")))

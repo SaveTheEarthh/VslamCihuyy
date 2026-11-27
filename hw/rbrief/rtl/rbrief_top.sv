@@ -20,42 +20,29 @@
 //     bersama (modul ini cukup untuk satu rbrief).
 // =============================================================================
 module rbrief_top #(
-    parameter PATTERN_FILE = "vectors/pattern_rom.hex"
+    parameter PATTERN_FILE = vslam_cfg_pkg::PATTERN_FILE
 ) (
-    input  logic                 clk,
-    input  logic                 rst_n,
-    input  logic                 start,
-    input  logic [1369*6-1:0]    window_flat,
-    input  logic [1:0]           quadrant,
-    input  logic [3:0]           sector,
+    input  wire                  clk,
+    input  wire                  rst_n,
+    input  wire                  start,
+    input  wire [1369*6-1:0]     window_flat,
+    input  wire [1:0]            quadrant,
+    input  wire [3:0]            sector,
     output logic                 busy,
     output logic                 done,
     output logic [255:0]         descriptor
 );
 
-    // Kabel penghubung antara penerjemah dan rbrief
-    logic signed [8:0] cos_val;
-    logic signed [8:0] sin_val;
-
-    // Langkah 1: terjemahkan (kuadran, sektor) menjadi cos dan sin
-    trig_decoder u_trig_decoder (
-        .quadrant(quadrant),
-        .sector  (sector),
-        .cos_val (cos_val),
-        .sin_val (sin_val)
-    );
-
-    // Langkah 2: hitung descriptor dengan cos dan sin tersebut
-    rbrief #(.PATTERN_FILE(PATTERN_FILE)) u_rbrief (
-        .clk        (clk),
-        .rst_n      (rst_n),
-        .start      (start),
-        .window_flat(window_flat),
-        .cos_val    (cos_val),
-        .sin_val    (sin_val),
-        .busy       (busy),
-        .done       (done),
-        .descriptor (descriptor)
+    // Unused parameter kept for backward compatibility; rbrief_fast embeds pattern in rbrief_lut.svh.
+    rbrief_fast u_rbrief_fast (
+        .clk         (clk),
+        .rst_n       (rst_n),
+        .start       (start),
+        .window_flat (window_flat),
+        .angle_idx   ({quadrant, sector}),
+        .busy        (busy),
+        .done        (done),
+        .descriptor  (descriptor)
     );
 
 endmodule

@@ -19,8 +19,8 @@ module tb_rbrief;
     // -------------------------------------------------------------------------
     // Konstanta
     // -------------------------------------------------------------------------
-    localparam int N_TESTS = 100;    // jumlah vektor tes (samakan dengan Python)
-    localparam int PIX_PER = 1369;   // jumlah piksel per window = 37 x 37
+    localparam int N_TESTS = vslam_cfg_pkg::RBRIEF_N_TESTS;    // jumlah vektor tes (samakan dengan Python)
+    localparam int PIX_PER = vslam_cfg_pkg::PATCH_WIN * vslam_cfg_pkg::PATCH_WIN; // 37 x 37
 
     // -------------------------------------------------------------------------
     // Sinyal untuk menghubungkan modul yang diuji (DUT = device under test)
@@ -33,7 +33,7 @@ module tb_rbrief;
     logic                busy, done;
     logic [255:0]        descriptor;
 
-    rbrief #(.PATTERN_FILE("vectors/pattern_rom.hex")) dut (
+    rbrief #(.PATTERN_FILE(vslam_cfg_pkg::PATTERN_FILE)) dut (
         .clk        (clk),
         .rst_n      (rst_n),
         .start      (start),
@@ -124,6 +124,50 @@ module tb_rbrief;
                 $display("  seharusnya: %064h", exp_mem[t]);
                 // Bit yang berbeda bernilai 1 pada baris ini (membantu mencari bug)
                 $display("  bit beda  : %064h", descriptor ^ exp_mem[t]);
+            end
+        end
+
+        // Tes burst II = 1: 4 vektor berturut-turut setiap clock tanpa jeda
+        begin
+            int burst_rx;
+            int burst_err;
+            burst_rx  = 0;
+            burst_err = 0;
+
+            repeat (2) @(posedge clk);
+            fork
+                begin
+                    for (int t = 0; t < 4; t++) begin
+                        for (int p = 0; p < PIX_PER; p++)
+                            window_flat[p*6 +: 6] <= win_mem[t*PIX_PER + p][5:0];
+                        cos_val <= par_mem[t][8:0];
+                        sin_val <= par_mem[t][17:9];
+                        start   <= 1'b1;
+                        @(posedge clk);
+                    end
+                    start <= 1'b0;
+                end
+                begin
+                    for (int cyc = 0; cyc < 8; cyc++) begin
+                        @(posedge clk);
+                        if (done) begin
+                            if (burst_rx < 4 && descriptor === exp_mem[burst_rx]) begin
+                                burst_rx++;
+                            end else begin
+                                burst_err++;
+                                fail_cnt++;
+                                $display("GAGAL burst II=1 pada idx %0d: got=%064h exp=%064h",
+                                         burst_rx, descriptor, exp_mem[burst_rx]);
+                            end
+                        end
+                    end
+                end
+            join
+            if (burst_rx !== 4 || burst_err != 0) begin
+                fail_cnt++;
+                $display("GAGAL burst II=1 count: burst_rx=%0d/4 burst_err=%0d", burst_rx, burst_err);
+            end else begin
+                $display("LULUS burst II=1: 4/4 descriptor berurutan tanpa jeda");
             end
         end
 

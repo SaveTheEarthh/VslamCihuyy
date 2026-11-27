@@ -6,8 +6,8 @@
 //       orb_window7 + orb_fast_core + orb_nms3x3 + orb_gauss7
 //       -> orient_top (64-sector intensity centroid) + 37x37x6-bit window buffer
 //       -> rbrief_top (trig_decoder + 256-bit descriptor)
-//   * Multi-level priority arbiter (L0 -> L1 -> L2 -> L3) producing a unified
-//     feature stream (`feat_*`) for downstream Matcher / Record Writer.
+//   * Multi-level round-robin arbiter (L0..L3) producing a unified feature
+//     stream (`feat_*`) for downstream Matcher / Record Writer.
 //
 // Setting ENABLE_EXTRACTOR=0 builds only the pyramid + FAST + NMS + Gaussian
 // datapath (for fast standalone frontend verification).
@@ -24,7 +24,6 @@ module orb_frontend_top #(
     parameter int ENABLE_EXTRACTOR = vslam_cfg_pkg::ENABLE_EXTRACTOR,
     parameter int N_SECT           = vslam_cfg_pkg::N_SECT,
     parameter int KP_FIFO_AW       = vslam_cfg_pkg::KP_FIFO_AW,
-    parameter int WIN_FIFO_AW      = vslam_cfg_pkg::WIN_FIFO_AW,
     parameter int OUT_FIFO_AW      = vslam_cfg_pkg::OUT_FIFO_AW,
     parameter     PATTERN_FILE     = vslam_cfg_pkg::PATTERN_FILE
 )(
@@ -94,7 +93,9 @@ module orb_frontend_top #(
     output logic [1:0]   feat_quad,
     output logic [3:0]   feat_sector,
     output logic [255:0] feat_desc,
-    output logic         busy
+    output logic         busy,
+    output logic [3:0]   kp_ovf,
+    output logic [3:0]   arb_ovf
 );
 
     // Same size rule as orb_image_pyramid
@@ -113,7 +114,8 @@ module orb_frontend_top #(
     localparam int H2 = osz(H1);
     localparam int W3 = osz(W2);
     localparam int H3 = osz(H2);
-    localparam int FEAT_W = 12 + 12 + 12 + 2 + 4 + 256; // 298 bits
+    localparam int WIN_BITS = vslam_cfg_pkg::PATCH_WIN * vslam_cfg_pkg::PATCH_WIN * vslam_cfg_pkg::BRIEF_PIX_W; // 8214 bits
+    localparam int META_W   = 12 + 12 + 12 + 2 + 4; // {score[11:0], y[11:0], x[11:0], quad[1:0], sector[3:0]}
 
     // ---- Image pyramid -----------------------------------------------------
     wire       p1_valid, p2_valid, p3_valid;
@@ -136,227 +138,307 @@ module orb_frontend_top #(
     // ---- Per-level processing ----------------------------------------------
     generate
         if (ENABLE_EXTRACTOR != 0) begin : g_full_extractor
-            logic [3:0]   lvl_fvalid;
-            logic [3:0]   lvl_busy;
-            logic [11:0]  lvl_fx      [0:3];
-            logic [11:0]  lvl_fy      [0:3];
-            logic [11:0]  lvl_fscore  [0:3];
-            logic [1:0]   lvl_fquad   [0:3];
-            logic [3:0]   lvl_fsector [0:3];
-            logic [255:0] lvl_fdesc   [0:3];
+            logic [3:0]          lvl_ovalid;
+            logic [3:0]          lvl_busy;
+            logic [3:0]          lvl_kp_ovf;
+            logic [11:0]         lvl_ox      [0:3];
+            logic [11:0]         lvl_oy      [0:3];
+            logic [11:0]         lvl_oscore  [0:3];
+            logic [1:0]          lvl_oquad   [0:3];
+            logic [3:0]          lvl_osector [0:3];
+            logic [WIN_BITS-1:0] lvl_owin    [0:3];
 
             orb_extractor_level #(
-                .IMG_W       (IMG_W),
-                .IMG_H       (IMG_H),
-                .N_SECT      (N_SECT),
-                .KP_FIFO_AW  (KP_FIFO_AW),
-                .WIN_FIFO_AW (WIN_FIFO_AW),
-                .PATTERN_FILE(PATTERN_FILE)
+                .IMG_W           (IMG_W),
+                .IMG_H           (IMG_H),
+                .N_SECT          (N_SECT),
+                .KP_FIFO_AW      (KP_FIFO_AW),
+                .PATTERN_FILE    (PATTERN_FILE),
+                .EXTERNAL_RBRIEF (1)
             ) u_ext0 (
-                .clk         (clk),
-                .rst         (rst),
-                .in_valid    (in_valid),
-                .in_pixel    (in_pixel),
-                .thr         (thr),
-                .g_valid     (l0_g_valid),   .g_pixel    (l0_g_pixel),
-                .fs_valid    (l0_fs_valid),  .fs_score   (l0_fs_score),
-                .kp_valid    (l0_kp_valid),  .kp_data    (l0_kp_data),
-                .ori_valid   (), .ori_x (), .ori_y (), .ori_score (), .ori_quad (), .ori_sector (),
-                .feat_valid  (lvl_fvalid[0]),
-                .feat_x      (lvl_fx[0]),
-                .feat_y      (lvl_fy[0]),
-                .feat_score  (lvl_fscore[0]),
-                .feat_quad   (lvl_fquad[0]),
-                .feat_sector (lvl_fsector[0]),
-                .feat_desc   (lvl_fdesc[0]),
-                .busy        (lvl_busy[0])
+                .clk          (clk),
+                .rst          (rst),
+                .in_valid     (in_valid),
+                .in_pixel     (in_pixel),
+                .thr          (thr),
+                .g_valid      (l0_g_valid),   .g_pixel    (l0_g_pixel),
+                .fs_valid     (l0_fs_valid),  .fs_score   (l0_fs_score),
+                .kp_valid     (l0_kp_valid),  .kp_data    (l0_kp_data),
+                .ori_valid    (lvl_ovalid[0]),
+                .ori_x        (lvl_ox[0]),
+                .ori_y        (lvl_oy[0]),
+                .ori_score    (lvl_oscore[0]),
+                .ori_quad     (lvl_oquad[0]),
+                .ori_sector   (lvl_osector[0]),
+                .ori_win_flat (lvl_owin[0]),
+                .feat_valid   (), .feat_x (), .feat_y (), .feat_score (),
+                .feat_quad    (), .feat_sector (), .feat_desc (),
+                .busy         (lvl_busy[0]),
+                .kp_ovf       (lvl_kp_ovf[0])
             );
 
             orb_extractor_level #(
-                .IMG_W       (W1),
-                .IMG_H       (H1),
-                .N_SECT      (N_SECT),
-                .KP_FIFO_AW  (KP_FIFO_AW),
-                .WIN_FIFO_AW (WIN_FIFO_AW),
-                .PATTERN_FILE(PATTERN_FILE)
+                .IMG_W           (W1),
+                .IMG_H           (H1),
+                .N_SECT          (N_SECT),
+                .KP_FIFO_AW      (KP_FIFO_AW),
+                .PATTERN_FILE    (PATTERN_FILE),
+                .EXTERNAL_RBRIEF (1)
             ) u_ext1 (
-                .clk         (clk),
-                .rst         (rst),
-                .in_valid    (p1_valid),
-                .in_pixel    (p1_pixel),
-                .thr         (thr),
-                .g_valid     (l1_g_valid),   .g_pixel    (l1_g_pixel),
-                .fs_valid    (l1_fs_valid),  .fs_score   (l1_fs_score),
-                .kp_valid    (l1_kp_valid),  .kp_data    (l1_kp_data),
-                .ori_valid   (), .ori_x (), .ori_y (), .ori_score (), .ori_quad (), .ori_sector (),
-                .feat_valid  (lvl_fvalid[1]),
-                .feat_x      (lvl_fx[1]),
-                .feat_y      (lvl_fy[1]),
-                .feat_score  (lvl_fscore[1]),
-                .feat_quad   (lvl_fquad[1]),
-                .feat_sector (lvl_fsector[1]),
-                .feat_desc   (lvl_fdesc[1]),
-                .busy        (lvl_busy[1])
+                .clk          (clk),
+                .rst          (rst),
+                .in_valid     (p1_valid),
+                .in_pixel     (p1_pixel),
+                .thr          (thr),
+                .g_valid      (l1_g_valid),   .g_pixel    (l1_g_pixel),
+                .fs_valid     (l1_fs_valid),  .fs_score   (l1_fs_score),
+                .kp_valid     (l1_kp_valid),  .kp_data    (l1_kp_data),
+                .ori_valid    (lvl_ovalid[1]),
+                .ori_x        (lvl_ox[1]),
+                .ori_y        (lvl_oy[1]),
+                .ori_score    (lvl_oscore[1]),
+                .ori_quad     (lvl_oquad[1]),
+                .ori_sector   (lvl_osector[1]),
+                .ori_win_flat (lvl_owin[1]),
+                .feat_valid   (), .feat_x (), .feat_y (), .feat_score (),
+                .feat_quad    (), .feat_sector (), .feat_desc (),
+                .busy         (lvl_busy[1]),
+                .kp_ovf       (lvl_kp_ovf[1])
             );
 
             orb_extractor_level #(
-                .IMG_W       (W2),
-                .IMG_H       (H2),
-                .N_SECT      (N_SECT),
-                .KP_FIFO_AW  (KP_FIFO_AW),
-                .WIN_FIFO_AW (WIN_FIFO_AW),
-                .PATTERN_FILE(PATTERN_FILE)
+                .IMG_W           (W2),
+                .IMG_H           (H2),
+                .N_SECT          (N_SECT),
+                .KP_FIFO_AW      (KP_FIFO_AW),
+                .PATTERN_FILE    (PATTERN_FILE),
+                .EXTERNAL_RBRIEF (1)
             ) u_ext2 (
-                .clk         (clk),
-                .rst         (rst),
-                .in_valid    (p2_valid),
-                .in_pixel    (p2_pixel),
-                .thr         (thr),
-                .g_valid     (l2_g_valid),   .g_pixel    (l2_g_pixel),
-                .fs_valid    (l2_fs_valid),  .fs_score   (l2_fs_score),
-                .kp_valid    (l2_kp_valid),  .kp_data    (l2_kp_data),
-                .ori_valid   (), .ori_x (), .ori_y (), .ori_score (), .ori_quad (), .ori_sector (),
-                .feat_valid  (lvl_fvalid[2]),
-                .feat_x      (lvl_fx[2]),
-                .feat_y      (lvl_fy[2]),
-                .feat_score  (lvl_fscore[2]),
-                .feat_quad   (lvl_fquad[2]),
-                .feat_sector (lvl_fsector[2]),
-                .feat_desc   (lvl_fdesc[2]),
-                .busy        (lvl_busy[2])
+                .clk          (clk),
+                .rst          (rst),
+                .in_valid     (p2_valid),
+                .in_pixel     (p2_pixel),
+                .thr          (thr),
+                .g_valid      (l2_g_valid),   .g_pixel    (l2_g_pixel),
+                .fs_valid     (l2_fs_valid),  .fs_score   (l2_fs_score),
+                .kp_valid     (l2_kp_valid),  .kp_data    (l2_kp_data),
+                .ori_valid    (lvl_ovalid[2]),
+                .ori_x        (lvl_ox[2]),
+                .ori_y        (lvl_oy[2]),
+                .ori_score    (lvl_oscore[2]),
+                .ori_quad     (lvl_oquad[2]),
+                .ori_sector   (lvl_osector[2]),
+                .ori_win_flat (lvl_owin[2]),
+                .feat_valid   (), .feat_x (), .feat_y (), .feat_score (),
+                .feat_quad    (), .feat_sector (), .feat_desc (),
+                .busy         (lvl_busy[2]),
+                .kp_ovf       (lvl_kp_ovf[2])
             );
 
             orb_extractor_level #(
-                .IMG_W       (W3),
-                .IMG_H       (H3),
-                .N_SECT      (N_SECT),
-                .KP_FIFO_AW  (KP_FIFO_AW),
-                .WIN_FIFO_AW (WIN_FIFO_AW),
-                .PATTERN_FILE(PATTERN_FILE)
+                .IMG_W           (W3),
+                .IMG_H           (H3),
+                .N_SECT          (N_SECT),
+                .KP_FIFO_AW      (KP_FIFO_AW),
+                .PATTERN_FILE    (PATTERN_FILE),
+                .EXTERNAL_RBRIEF (1)
             ) u_ext3 (
-                .clk         (clk),
-                .rst         (rst),
-                .in_valid    (p3_valid),
-                .in_pixel    (p3_pixel),
-                .thr         (thr),
-                .g_valid     (l3_g_valid),   .g_pixel    (l3_g_pixel),
-                .fs_valid    (l3_fs_valid),  .fs_score   (l3_fs_score),
-                .kp_valid    (l3_kp_valid),  .kp_data    (l3_kp_data),
-                .ori_valid   (), .ori_x (), .ori_y (), .ori_score (), .ori_quad (), .ori_sector (),
-                .feat_valid  (lvl_fvalid[3]),
-                .feat_x      (lvl_fx[3]),
-                .feat_y      (lvl_fy[3]),
-                .feat_score  (lvl_fscore[3]),
-                .feat_quad   (lvl_fquad[3]),
-                .feat_sector (lvl_fsector[3]),
-                .feat_desc   (lvl_fdesc[3]),
-                .busy        (lvl_busy[3])
+                .clk          (clk),
+                .rst          (rst),
+                .in_valid     (p3_valid),
+                .in_pixel     (p3_pixel),
+                .thr          (thr),
+                .g_valid      (l3_g_valid),   .g_pixel    (l3_g_pixel),
+                .fs_valid     (l3_fs_valid),  .fs_score   (l3_fs_score),
+                .kp_valid     (l3_kp_valid),  .kp_data    (l3_kp_data),
+                .ori_valid    (lvl_ovalid[3]),
+                .ori_x        (lvl_ox[3]),
+                .ori_y        (lvl_oy[3]),
+                .ori_score    (lvl_oscore[3]),
+                .ori_quad     (lvl_oquad[3]),
+                .ori_sector   (lvl_osector[3]),
+                .ori_win_flat (lvl_owin[3]),
+                .feat_valid   (), .feat_x (), .feat_y (), .feat_score (),
+                .feat_quad    (), .feat_sector (), .feat_desc (),
+                .busy         (lvl_busy[3]),
+                .kp_ovf       (lvl_kp_ovf[3])
             );
 
-            assign l0_feat_valid  = lvl_fvalid[0];
-            assign l0_feat_x      = lvl_fx[0];
-            assign l0_feat_y      = lvl_fy[0];
-            assign l0_feat_score  = lvl_fscore[0];
-            assign l0_feat_quad   = lvl_fquad[0];
-            assign l0_feat_sector = lvl_fsector[0];
-            assign l0_feat_desc   = lvl_fdesc[0];
+            assign kp_ovf = lvl_kp_ovf;
 
-            assign l1_feat_valid  = lvl_fvalid[1];
-            assign l1_feat_x      = lvl_fx[1];
-            assign l1_feat_y      = lvl_fy[1];
-            assign l1_feat_score  = lvl_fscore[1];
-            assign l1_feat_quad   = lvl_fquad[1];
-            assign l1_feat_sector = lvl_fsector[1];
-            assign l1_feat_desc   = lvl_fdesc[1];
+            // ---- 1-deep CE holding registers (4 levels) -> aged round-robin -> 1x shared rbrief_fast ----
+            logic [META_W-1:0]   lvl_ometa [0:3];
+            logic [3:0]          hold_v, aged, h_ovf, grant;
+            logic [1:0]          rr_ptr, sel_lvl;
+            logic [META_W-1:0]   hold_meta [0:3];
+            logic [WIN_BITS-1:0] hold_win  [0:3];
 
-            assign l2_feat_valid  = lvl_fvalid[2];
-            assign l2_feat_x      = lvl_fx[2];
-            assign l2_feat_y      = lvl_fy[2];
-            assign l2_feat_score  = lvl_fscore[2];
-            assign l2_feat_quad   = lvl_fquad[2];
-            assign l2_feat_sector = lvl_fsector[2];
-            assign l2_feat_desc   = lvl_fdesc[2];
-
-            assign l3_feat_valid  = lvl_fvalid[3];
-            assign l3_feat_x      = lvl_fx[3];
-            assign l3_feat_y      = lvl_fy[3];
-            assign l3_feat_score  = lvl_fscore[3];
-            assign l3_feat_quad   = lvl_fquad[3];
-            assign l3_feat_sector = lvl_fsector[3];
-            assign l3_feat_desc   = lvl_fdesc[3];
-
-            // ---- Output buffering & priority arbitration (L0 -> L1 -> L2 -> L3) ----
-            logic              rst_n;
-            logic [3:0]        arb_pop, arb_empty, arb_full_unused;
-            logic [FEAT_W-1:0] arb_rd_data [0:3];
-            logic [FEAT_W-1:0] arb_wr_data [0:3];
-
-            assign rst_n = ~rst;
-
-            genvar k;
-            for (k = 0; k < 4; k++) begin : g_out_fifo
-                assign arb_wr_data[k] = {
-                    lvl_fscore[k], lvl_fy[k], lvl_fx[k],
-                    lvl_fquad[k], lvl_fsector[k], lvl_fdesc[k]
-                };
-                kp_fifo #(
-                    .DW (FEAT_W),
-                    .AW (OUT_FIFO_AW)
-                ) u_out_fifo (
-                    .clk     (clk),
-                    .rst_n   (rst_n),
-                    .flush   (1'b0),
-                    .wr_en   (lvl_fvalid[k]),
-                    .wr_data (arb_wr_data[k]),
-                    .full    (arb_full_unused[k]),
-                    .rd_en   (arb_pop[k]),
-                    .rd_data (arb_rd_data[k]),
-                    .empty   (arb_empty[k])
-                );
+            for (genvar m = 0; m < 4; m++) begin : g_meta_pack
+                assign lvl_ometa[m] = {lvl_oscore[m], lvl_oy[m], lvl_ox[m], lvl_oquad[m], lvl_osector[m]};
             end
 
-            logic              arb_any;
-            logic [1:0]        arb_sel;
-            logic [FEAT_W-1:0] arb_pdata;
+            wire       any_req  = |hold_v;
+            wire [3:0] cand_req = (|(hold_v & aged)) ? (hold_v & aged) : hold_v;
 
-            assign arb_any = ~(&arb_empty);
-            assign arb_sel = !arb_empty[0] ? 2'd0 :
-                             !arb_empty[1] ? 2'd1 :
-                             !arb_empty[2] ? 2'd2 : 2'd3;
-            assign arb_pop[0] = !arb_empty[0];
-            assign arb_pop[1] =  arb_empty[0] && !arb_empty[1];
-            assign arb_pop[2] =  arb_empty[0] &&  arb_empty[1] && !arb_empty[2];
-            assign arb_pop[3] =  arb_empty[0] &&  arb_empty[1] &&  arb_empty[2] && !arb_empty[3];
-            assign arb_pdata = !arb_empty[0] ? arb_rd_data[0] :
-                               !arb_empty[1] ? arb_rd_data[1] :
-                               !arb_empty[2] ? arb_rd_data[2] :
-                               !arb_empty[3] ? arb_rd_data[3] : '0;
+            always_comb begin
+                grant   = 4'b0000;
+                sel_lvl = rr_ptr;
+                case (rr_ptr)
+                    2'd0: begin
+                        if      (cand_req[0]) begin grant = 4'b0001; sel_lvl = 2'd0; end
+                        else if (cand_req[1]) begin grant = 4'b0010; sel_lvl = 2'd1; end
+                        else if (cand_req[2]) begin grant = 4'b0100; sel_lvl = 2'd2; end
+                        else if (cand_req[3]) begin grant = 4'b1000; sel_lvl = 2'd3; end
+                    end
+                    2'd1: begin
+                        if      (cand_req[1]) begin grant = 4'b0010; sel_lvl = 2'd1; end
+                        else if (cand_req[2]) begin grant = 4'b0100; sel_lvl = 2'd2; end
+                        else if (cand_req[3]) begin grant = 4'b1000; sel_lvl = 2'd3; end
+                        else if (cand_req[0]) begin grant = 4'b0001; sel_lvl = 2'd0; end
+                    end
+                    2'd2: begin
+                        if      (cand_req[2]) begin grant = 4'b0100; sel_lvl = 2'd2; end
+                        else if (cand_req[3]) begin grant = 4'b1000; sel_lvl = 2'd3; end
+                        else if (cand_req[0]) begin grant = 4'b0001; sel_lvl = 2'd0; end
+                        else if (cand_req[1]) begin grant = 4'b0010; sel_lvl = 2'd1; end
+                    end
+                    default: begin
+                        if      (cand_req[3]) begin grant = 4'b1000; sel_lvl = 2'd3; end
+                        else if (cand_req[0]) begin grant = 4'b0001; sel_lvl = 2'd0; end
+                        else if (cand_req[1]) begin grant = 4'b0010; sel_lvl = 2'd1; end
+                        else if (cand_req[2]) begin grant = 4'b0100; sel_lvl = 2'd2; end
+                    end
+                endcase
+            end
 
             always_ff @(posedge clk) begin
                 if (rst) begin
-                    feat_valid  <= 1'b0;
-                    feat_level  <= 2'd0;
-                    feat_x      <= '0;
-                    feat_y      <= '0;
-                    feat_score  <= '0;
-                    feat_quad   <= '0;
-                    feat_sector <= '0;
-                    feat_desc   <= '0;
+                    hold_v <= 4'b0000;
+                    aged   <= 4'b0000;
+                    h_ovf  <= 4'b0000;
+                    rr_ptr <= 2'd0;
                 end else begin
-                    feat_valid <= arb_any;
-                    if (arb_any) begin
-                        feat_level  <= arb_sel;
-                        feat_desc   <= arb_pdata[255:0];
-                        feat_sector <= arb_pdata[259:256];
-                        feat_quad   <= arb_pdata[261:260];
-                        feat_x      <= arb_pdata[273:262];
-                        feat_y      <= arb_pdata[285:274];
-                        feat_score  <= arb_pdata[297:286];
+                    if (any_req) rr_ptr <= sel_lvl + 2'd1;
+                    for (int s = 0; s < 4; s++) begin
+                        if (lvl_ovalid[s] && (!hold_v[s] || grant[s])) begin
+                            hold_v[s] <= 1'b1;
+                            aged[s]   <= 1'b0;
+                        end else if (grant[s]) begin
+                            hold_v[s] <= 1'b0;
+                            aged[s]   <= 1'b0;
+                        end else begin
+                            if (lvl_ovalid[s] && hold_v[s] && !grant[s])
+                                h_ovf[s] <= 1'b1;
+                            if (hold_v[s])
+                                aged[s] <= 1'b1;
+                        end
                     end
                 end
             end
 
-            assign busy = (|lvl_busy) || (!(&arb_empty)) || feat_valid;
+            // Unreset data holding registers -> pure CE FFs, zero shift mux LUTs
+            for (genvar s = 0; s < 4; s++) begin : g_hold
+                always_ff @(posedge clk) begin
+                    if (lvl_ovalid[s] && (!hold_v[s] || grant[s])) begin
+                        hold_meta[s] <= lvl_ometa[s];
+                        hold_win[s]  <= lvl_owin[s];
+                    end
+                end
+            end
+
+            wire [META_W-1:0]   sel_meta = grant[0] ? hold_meta[0] :
+                                           grant[1] ? hold_meta[1] :
+                                           grant[2] ? hold_meta[2] : hold_meta[3];
+            wire [WIN_BITS-1:0] sel_win  = grant[0] ? hold_win[0]  :
+                                           grant[1] ? hold_win[1]  :
+                                           grant[2] ? hold_win[2]  : hold_win[3];
+
+            // Stage-0 register isolates 4:1 window mux from 64:1 rbrief_fast mux
+            logic                rb_v_s0;
+            logic [WIN_BITS-1:0] rb_win_s0;
+            logic [META_W-1:0]   rb_m0, rb_m1, rb_m2;
+            logic [1:0]          rb_lvl0, rb_lvl1, rb_lvl2;
+            logic                rb_busy, rb_done;
+            logic [255:0]        rb_desc;
+
+            always_ff @(posedge clk) begin
+                if (rst) begin
+                    rb_v_s0 <= 1'b0;
+                    rb_lvl0 <= 2'd0;
+                    rb_m0   <= '0;
+                    rb_lvl1 <= 2'd0;
+                    rb_m1   <= '0;
+                    rb_lvl2 <= 2'd0;
+                    rb_m2   <= '0;
+                    arb_ovf <= 4'b0000;
+                end else begin
+                    rb_v_s0 <= any_req;
+                    if (any_req) begin
+                        rb_win_s0 <= sel_win;
+                        rb_lvl0   <= sel_lvl;
+                        rb_m0     <= sel_meta;
+                    end
+                    rb_lvl1 <= rb_lvl0;
+                    rb_m1   <= rb_m0;
+                    rb_lvl2 <= rb_lvl1;
+                    rb_m2   <= rb_m1;
+                    arb_ovf <= h_ovf;
+                end
+            end
+
+            rbrief_fast u_rbrief_shared (
+                .clk         (clk),
+                .rst_n       (~rst),
+                .start       (rb_v_s0),
+                .window_flat (rb_win_s0),
+                .angle_idx   (rb_m0[5:0]),
+                .busy        (rb_busy),
+                .done        (rb_done),
+                .descriptor  (rb_desc)
+            );
+
+            assign feat_valid  = rb_done;
+            assign feat_level  = rb_lvl2;
+            assign feat_desc   = rb_desc;
+            assign feat_sector = rb_m2[3:0];
+            assign feat_quad   = rb_m2[5:4];
+            assign feat_x      = rb_m2[17:6];
+            assign feat_y      = rb_m2[29:18];
+            assign feat_score  = rb_m2[41:30];
+
+            assign l0_feat_valid  = feat_valid && (feat_level == 2'd0);
+            assign l0_feat_x      = feat_x;
+            assign l0_feat_y      = feat_y;
+            assign l0_feat_score  = feat_score;
+            assign l0_feat_quad   = feat_quad;
+            assign l0_feat_sector = feat_sector;
+            assign l0_feat_desc   = feat_desc;
+
+            assign l1_feat_valid  = feat_valid && (feat_level == 2'd1);
+            assign l1_feat_x      = feat_x;
+            assign l1_feat_y      = feat_y;
+            assign l1_feat_score  = feat_score;
+            assign l1_feat_quad   = feat_quad;
+            assign l1_feat_sector = feat_sector;
+            assign l1_feat_desc   = feat_desc;
+
+            assign l2_feat_valid  = feat_valid && (feat_level == 2'd2);
+            assign l2_feat_x      = feat_x;
+            assign l2_feat_y      = feat_y;
+            assign l2_feat_score  = feat_score;
+            assign l2_feat_quad   = feat_quad;
+            assign l2_feat_sector = feat_sector;
+            assign l2_feat_desc   = feat_desc;
+
+            assign l3_feat_valid  = feat_valid && (feat_level == 2'd3);
+            assign l3_feat_x      = feat_x;
+            assign l3_feat_y      = feat_y;
+            assign l3_feat_score  = feat_score;
+            assign l3_feat_quad   = feat_quad;
+            assign l3_feat_sector = feat_sector;
+            assign l3_feat_desc   = feat_desc;
+
+            assign busy = (|lvl_busy) || any_req || rb_v_s0 || rb_busy || rb_done;
 
         end else begin : g_fe_only
             orb_frontend_level #(.IMG_W(IMG_W), .IMG_H(IMG_H)) u_fe0 (
@@ -393,17 +475,17 @@ module orb_frontend_top #(
             assign l3_feat_valid = 1'b0; assign l3_feat_x = '0; assign l3_feat_y = '0;
             assign l3_feat_score = '0;   assign l3_feat_quad = '0; assign l3_feat_sector = '0; assign l3_feat_desc = '0;
 
-            always_comb begin
-                feat_valid  = 1'b0;
-                feat_level  = 2'd0;
-                feat_x      = '0;
-                feat_y      = '0;
-                feat_score  = '0;
-                feat_quad   = '0;
-                feat_sector = '0;
-                feat_desc   = '0;
-                busy        = 1'b0;
-            end
+            assign feat_valid  = 1'b0;
+            assign feat_level  = 2'd0;
+            assign feat_x      = '0;
+            assign feat_y      = '0;
+            assign feat_score  = '0;
+            assign feat_quad   = '0;
+            assign feat_sector = '0;
+            assign feat_desc   = '0;
+            assign busy        = 1'b0;
+            assign kp_ovf      = 4'b0000;
+            assign arb_ovf     = 4'b0000;
         end
     endgenerate
 

@@ -208,14 +208,11 @@ def _eight_point_essential(x0_norm: np.ndarray, x1_norm: np.ndarray) -> np.ndarr
         p0[:, 0], p0[:, 1], np.ones(len(p0)),
     ])
     _, _, vt = np.linalg.svd(A)
-    E = vt[-1].reshape(3, 3)
-    U, S, Vt = np.linalg.svd(E)
-    if np.linalg.det(U) < 0:
-        U[:, -1] *= -1
-    if np.linalg.det(Vt) < 0:
-        Vt[-1, :] *= -1
-    s = 0.5 * (S[0] + S[1])
-    return T1.T @ (U @ np.diag([s, s, 0.0]) @ Vt) @ T0
+    F_n = vt[-1].reshape(3, 3)
+    # Rank-2 only here: the equal-singular-value Essential constraint is not valid in the
+    # Hartley-normalized frame; it is enforced by _enforce_essential() after un-normalizing.
+    U, S, Vt = np.linalg.svd(F_n)
+    return T1.T @ (U @ np.diag([S[0], S[1], 0.0]) @ Vt) @ T0
 
 
 def _enforce_essential(E_raw: np.ndarray) -> np.ndarray:
@@ -241,6 +238,40 @@ def _triangulate_dlt(P0: np.ndarray, P1: np.ndarray, x0: np.ndarray, x1: np.ndar
         X = vt[-1]
         pts3d[i] = X[:3] / (X[3] if abs(X[3]) > 1e-12 else 1e-12)
     return pts3d
+
+
+def _sampson_err_sq(E: np.ndarray, K_inv: np.ndarray, pts0_h: np.ndarray, pts1_h: np.ndarray) -> np.ndarray:
+    """Squared Sampson epipolar error (px^2) of E for homogeneous pixel points (N, 3)."""
+    F = K_inv.T @ E @ K_inv
+    Fp0 = F @ pts0_h.T
+    Ftp1 = F.T @ pts1_h.T
+    num = np.sum(pts1_h.T * Fp0, axis=0)
+    return (num * num) / (Fp0[0] ** 2 + Fp0[1] ** 2 + Ftp1[0] ** 2 + Ftp1[1] ** 2 + 1e-12)
+
+
+def _decompose_cheirality(E: np.ndarray, x0_in: np.ndarray, x1_in: np.ndarray):
+    """Try the 4 (R, t) candidates of E; return (n_good, R, t_unit, X, pos_mask) of the one with most
+    points in front of both cameras. x0_in/x1_in are normalized image coords (N, 2)."""
+    U, _, Vt = np.linalg.svd(E)
+    if np.linalg.det(U) < 0:
+        U[:, -1] *= -1
+    if np.linalg.det(Vt) < 0:
+        Vt[-1, :] *= -1
+    W = np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
+    t_vec = U[:, 2]
+    P0 = np.hstack([np.eye(3), np.zeros((3, 1))])
+    best = (-1, None, None, None, None)
+    for R_c, t_c in ((U @ W @ Vt, t_vec), (U @ W @ Vt, -t_vec), (U @ W.T @ Vt, t_vec), (U @ W.T @ Vt, -t_vec)):
+        if np.linalg.det(R_c) < 0:
+            R_c = -R_c
+        P1 = np.hstack([R_c, t_c.reshape(3, 1)])
+        X_c = _triangulate_dlt(P0, P1, x0_in, x1_in)
+        z1 = (R_c @ X_c.T + t_c.reshape(3, 1))[2]
+        pos = (X_c[:, 2] > 0) & (z1 > 0)
+        good = int(pos.sum())
+        if good > best[0]:
+            best = (good, R_c, t_c / np.linalg.norm(t_c), X_c, pos)
+    return best
 
 
 def _rodrigues(rvec: np.ndarray) -> np.ndarray:
@@ -289,60 +320,54 @@ def estimate_pose_and_triangulate(
     for _ in range(ransac_iters):
         idx = rng.choice(len(pts0), size=8, replace=False)
         E_cand = _enforce_essential(_eight_point_essential(x0[idx], x1[idx]))
-        F_cand = K_inv.T @ E_cand @ K_inv
-
-        Fp0 = (F_cand @ pts0_h.T)
-        Ftp1 = (F_cand.T @ pts1_h.T)
-        num = np.sum(pts1_h.T * Fp0, axis=0)
-        denom = Fp0[0] ** 2 + Fp0[1] ** 2 + Ftp1[0] ** 2 + Ftp1[1] ** 2 + 1e-12
-        err_sq = (num * num) / denom
+        err_sq = _sampson_err_sq(E_cand, K_inv, pts0_h, pts1_h)
 
         inliers = err_sq < thresh_sq
         cnt = int(inliers.sum())
-        score = (cnt, -float(err_sq[inliers].sum()) if cnt > 0 else -1e18)
+        if cnt < max(8, best_score[0]):
+            continue
+        good, _, _, _, pos = _decompose_cheirality(E_cand, x0[inliers], x1[inliers])
+        if good < 8:
+            continue
+        inlier_idx = np.flatnonzero(inliers)
+        pos_mask = np.zeros(len(pts0), dtype=bool)
+        pos_mask[inlier_idx[pos]] = True
+        score = (good, -float(err_sq[pos_mask].sum()))
         if score > best_score:
             best_score = score
-            best_inliers = inliers
+            best_inliers = pos_mask
             best_E = E_cand
-            if cnt > 0.95 * len(pts0):
+            for _lo in range(2):
+                E_lo = _enforce_essential(_eight_point_essential(x0[best_inliers], x1[best_inliers]))
+                err_lo = _sampson_err_sq(E_lo, K_inv, pts0_h, pts1_h)
+                inl_lo = err_lo < thresh_sq
+                if int(inl_lo.sum()) < best_score[0]:
+                    break
+                g_lo, _, _, _, p_lo = _decompose_cheirality(E_lo, x0[inl_lo], x1[inl_lo])
+                if g_lo < 8:
+                    break
+                ii = np.flatnonzero(inl_lo)
+                pm = np.zeros(len(pts0), dtype=bool)
+                pm[ii[p_lo]] = True
+                sc_lo = (g_lo, -float(err_lo[pm].sum()))
+                if sc_lo > best_score:
+                    best_score = sc_lo
+                    best_inliers = pm
+                    best_E = E_lo
+                else:
+                    break
+            if best_score[0] > 0.95 * len(pts0):
                 break
 
     if best_inliers is None or int(best_inliers.sum()) < 8:
         raise RuntimeError("RANSAC failed to find >= 8 inliers")
 
-    # Refit E on all inliers
-    best_E = _enforce_essential(_eight_point_essential(x0[best_inliers], x1[best_inliers]))
-    U, _, Vt = np.linalg.svd(best_E)
-    if np.linalg.det(U) < 0:
-        U[:, -1] *= -1
-    if np.linalg.det(Vt) < 0:
-        Vt[-1, :] *= -1
-    W = np.array([[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
-    t_vec = U[:, 2]
-    candidates = [
-        (U @ W @ Vt, t_vec),
-        (U @ W @ Vt, -t_vec),
-        (U @ W.T @ Vt, t_vec),
-        (U @ W.T @ Vt, -t_vec),
-    ]
-
-    P0 = np.hstack([np.eye(3), np.zeros((3, 1))])
-    x0_in = x0[best_inliers]
-    x1_in = x1[best_inliers]
-
-    R_best, t_best, X_best = None, None, None
-    best_cheirality = -1
-    for R_c, t_c in candidates:
-        if np.linalg.det(R_c) < 0:
-            R_c = -R_c
-        P1 = np.hstack([R_c, t_c.reshape(3, 1)])
-        X_c = _triangulate_dlt(P0, P1, x0_in, x1_in)
-        z0 = X_c[:, 2]
-        z1 = (R_c @ X_c.T + t_c.reshape(3, 1))[2]
-        good = int(((z0 > 0) & (z1 > 0)).sum())
-        if good > best_cheirality:
-            best_cheirality = good
-            R_best, t_best, X_best = R_c, t_c / np.linalg.norm(t_c), X_c
+    _, R_best, t_best, X_best, pos = _decompose_cheirality(best_E, x0[best_inliers], x1[best_inliers])
+    in_idx = np.flatnonzero(best_inliers)
+    final_mask = np.zeros(len(pts0), dtype=bool)
+    final_mask[in_idx[pos]] = True
+    best_inliers = final_mask
+    X_best = X_best[pos]
 
     if refine and len(X_best) >= 6:
         rvec0 = _rot_to_rvec(R_best)

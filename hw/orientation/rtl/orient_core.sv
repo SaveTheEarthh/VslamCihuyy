@@ -14,10 +14,10 @@
 //   res_m*   : raw moments of that window (hardware frame, m10 mirrored), debug only
 // -----------------------------------------------------------------------------
 module orient_core #(
-    parameter int PIX_W  = 8,
-    parameter int IMG_W  = 640,
-    parameter int IMG_H  = 480,
-    parameter int N_SECT = 64,
+    parameter int PIX_W  = vslam_cfg_pkg::PIX_W,
+    parameter int IMG_W  = vslam_cfg_pkg::IMG_W,
+    parameter int IMG_H  = vslam_cfg_pkg::IMG_H,
+    parameter int N_SECT = vslam_cfg_pkg::N_SECT,
     parameter int CW     = $clog2(IMG_W),
     parameter int RW     = $clog2(IMG_H),
     parameter int SEC_W  = $clog2(N_SECT / 4),
@@ -39,7 +39,9 @@ module orient_core #(
     output logic [SEC_W-1:0]      res_sector,
     output logic [M0W-1:0]        res_m00,
     output logic signed [MW-1:0]  res_m10,
-    output logic signed [MW-1:0]  res_m01
+    output logic signed [MW-1:0]  res_m01,
+    output logic                  lb_col_valid_o,
+    output logic [37*PIX_W-1:0]   lb_col_data_o
 );
     localparam int TAG_W  = 1 + RW + CW;                       // {win_valid, cy, cx}
     localparam int QTAG_W = TAG_W + M0W + 2*MW;                // + raw moments (debug)
@@ -117,7 +119,9 @@ module orient_core #(
     assign res_m00 = q_tag[2*MW+M0W-1:2*MW];
     logic [TAG_W-1:0] qt;
     assign qt        = q_tag[QTAG_W-1:2*MW+M0W];
-    assign res_x     = qt[CW-1:0];
-    assign res_y     = qt[CW+RW-1:CW];
-    assign res_valid = q_valid & qt[TAG_W-1];             // only complete windows
+    assign res_x          = qt[CW-1:0];
+    assign res_y          = qt[CW+RW-1:CW];
+    assign res_valid      = q_valid & qt[TAG_W-1];        // only complete windows
+    assign lb_col_valid_o = col_valid;
+    assign lb_col_data_o  = col_data;
 endmodule

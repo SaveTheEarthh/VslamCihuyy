@@ -29,6 +29,7 @@ module orb_record_writer #(
     // Frame control & metadata
     input  wire         frame_start,
     input  wire         frame_done,
+    input  wire         abort_emit,
     input  wire [31:0]  frame_id,
     input  wire [63:0]  frame_timestamp_ns,
 
@@ -55,12 +56,14 @@ module orb_record_writer #(
     localparam int MAX_RECORDS = 1 << REC_AW;
 
     typedef enum logic [1:0] {
-        ST_COLLECT  = 2'd0,
-        ST_EMIT_HDR = 2'd1,
-        ST_EMIT_REC = 2'd2
+        ST_COLLECT    = 2'd0,
+        ST_EMIT_HDR   = 2'd1,
+        ST_EMIT_REC   = 2'd2,
+        ST_ABORT_LAST = 2'd3
     } state_t;
 
     state_t state;
+    logic   abort_pend;
 
     // 16-bit binary angle (65536 = 360 deg), aligned with trig_decoder quadrant map
     logic [15:0] angle16;
@@ -79,9 +82,9 @@ module orb_record_writer #(
         1'b1, 1'b0, feat_level, feat_y, feat_x
     };
 
-    // Simple dual-port BRAM storage: 320 bits = {w4, w3, w2, w1, w0}
-    logic [319:0] rec_mem [0:MAX_RECORDS-1];
-    logic [319:0] rec_q;
+    // UltraRAM storage + 2-stage output register (rec_s1 -> rec_q) for high Fmax
+    (* ram_style = "ultra" *) logic [319:0] rec_mem [0:MAX_RECORDS-1];
+    logic [319:0] rec_s1, rec_q;
 
     logic [31:0]       n_records;
     logic [15:0]       lvl_cnt0, lvl_cnt1, lvl_cnt2, lvl_cnt3;
@@ -93,12 +96,14 @@ module orb_record_writer #(
     logic [2:0]        word_idx;
 
     wire rec_full   = (n_records >= 32'(MAX_RECORDS));
-    wire rec_wr_en  = (state == ST_COLLECT) && !frame_start && feat_valid && !rec_full;
-    wire rec_drop   = (state == ST_COLLECT) && !frame_start && feat_valid &&  rec_full;
+    wire rec_wr_en  = (state == ST_COLLECT) && !frame_start && !abort_emit && feat_valid && !rec_full;
+    wire rec_drop   = (state == ST_COLLECT) && !frame_start && !abort_emit && feat_valid &&  rec_full;
 
-    // Single synchronous BRAM read port pre-fetching the next 320-bit record
-    wire rd_en = ((state == ST_EMIT_HDR) && (hdr_idx == 3'd7) && m_axis_tready && (n_records != 32'd0)) ||
-                 ((state == ST_EMIT_REC) && (word_idx == 3'd4) && m_axis_tready && (({{(32-REC_AW){1'b0}}, rec_idx} + 32'd1) < n_records));
+    // 2-stage synchronous URAM prefetch: rd_en 1 word before reg_en so rec_q has record on transition
+    wire rd_en  = ((state == ST_EMIT_HDR) && (hdr_idx == 3'd6) && m_axis_tready && (n_records != 32'd0)) ||
+                  ((state == ST_EMIT_REC) && (word_idx == 3'd3) && m_axis_tready && (({{(32-REC_AW){1'b0}}, rec_idx} + 32'd1) < n_records));
+    wire reg_en = ((state == ST_EMIT_HDR) && (hdr_idx == 3'd7) && m_axis_tready && (n_records != 32'd0)) ||
+                  ((state == ST_EMIT_REC) && (word_idx == 3'd4) && m_axis_tready && (({{(32-REC_AW){1'b0}}, rec_idx} + 32'd1) < n_records));
     wire [REC_AW-1:0] rd_addr = (state == ST_EMIT_HDR) ? {REC_AW{1'b0}} : (rec_idx + {{(REC_AW-1){1'b0}}, 1'b1});
 
     always_ff @(posedge clk) begin
@@ -106,13 +111,20 @@ module orb_record_writer #(
             rec_mem[n_records[REC_AW-1:0]] <= {feat_meta_w4, feat_desc};
         end
         if (rd_en) begin
-            rec_q <= rec_mem[rd_addr];
+            rec_s1 <= rec_mem[rd_addr];
+        end
+        if (reg_en) begin
+            rec_q <= rec_s1;
         end
     end
+
+    wire abort_now = abort_emit || abort_pend;
+    wire last_rec  = (({{(32-REC_AW){1'b0}}, rec_idx} + 32'd1) >= n_records);
 
     always_ff @(posedge clk) begin
         if (rst) begin
             state            <= ST_COLLECT;
+            abort_pend       <= 1'b0;
             n_records        <= 32'd0;
             n_dropped        <= 16'd0;
             lvl_cnt0         <= 16'd0;
@@ -127,7 +139,8 @@ module orb_record_writer #(
         end else begin
             case (state)
                 ST_COLLECT: begin
-                    if (frame_start) begin
+                    abort_pend <= 1'b0;
+                    if (frame_start || abort_emit) begin
                         n_records        <= 32'd0;
                         n_dropped        <= 16'd0;
                         lvl_cnt0         <= 16'd0;
@@ -159,8 +172,22 @@ module orb_record_writer #(
                 end
 
                 ST_EMIT_HDR: begin
+                    if (abort_emit) abort_pend <= 1'b1;
                     if (m_axis_tready) begin
-                        if (hdr_idx == 3'd7) begin
+                        if (abort_now) begin
+                            if (hdr_idx == 3'd7 && n_records == 32'd0) begin
+                                state      <= ST_COLLECT;
+                                abort_pend <= 1'b0;
+                                n_records  <= 32'd0;
+                                n_dropped  <= 16'd0;
+                                lvl_cnt0   <= 16'd0;
+                                lvl_cnt1   <= 16'd0;
+                                lvl_cnt2   <= 16'd0;
+                                lvl_cnt3   <= 16'd0;
+                            end else begin
+                                state <= ST_ABORT_LAST;
+                            end
+                        end else if (hdr_idx == 3'd7) begin
                             hdr_idx  <= 3'd0;
                             rec_idx  <= {REC_AW{1'b0}};
                             word_idx <= 3'd0;
@@ -180,8 +207,22 @@ module orb_record_writer #(
                 end
 
                 ST_EMIT_REC: begin
+                    if (abort_emit) abort_pend <= 1'b1;
                     if (m_axis_tready) begin
-                        if (word_idx == 3'd4) begin
+                        if (abort_now) begin
+                            if ((word_idx == 3'd4) && last_rec) begin
+                                state      <= ST_COLLECT;
+                                abort_pend <= 1'b0;
+                                n_records  <= 32'd0;
+                                n_dropped  <= 16'd0;
+                                lvl_cnt0   <= 16'd0;
+                                lvl_cnt1   <= 16'd0;
+                                lvl_cnt2   <= 16'd0;
+                                lvl_cnt3   <= 16'd0;
+                            end else begin
+                                state <= ST_ABORT_LAST;
+                            end
+                        end else if (word_idx == 3'd4) begin
                             word_idx <= 3'd0;
                             if (({{(32-REC_AW){1'b0}}, rec_idx} + 32'd1) >= n_records) begin
                                 state     <= ST_COLLECT;
@@ -197,6 +238,19 @@ module orb_record_writer #(
                         end else begin
                             word_idx <= word_idx + 3'd1;
                         end
+                    end
+                end
+
+                ST_ABORT_LAST: begin
+                    if (m_axis_tready) begin
+                        state      <= ST_COLLECT;
+                        abort_pend <= 1'b0;
+                        n_records  <= 32'd0;
+                        n_dropped  <= 16'd0;
+                        lvl_cnt0   <= 16'd0;
+                        lvl_cnt1   <= 16'd0;
+                        lvl_cnt2   <= 16'd0;
+                        lvl_cnt3   <= 16'd0;
                     end
                 end
 
@@ -222,12 +276,11 @@ module orb_record_writer #(
                            (word_idx == 3'd3) ? rec_q[255:192] :
                            (word_idx == 3'd4) ? rec_q[319:256] : 64'd0;
 
-    wire last_rec = (({{(32-REC_AW){1'b0}}, rec_idx} + 32'd1) >= n_records);
-
     assign m_axis_tdata = (state == ST_EMIT_HDR) ? hdr_word :
                           (state == ST_EMIT_REC) ? rec_word : 64'd0;
-    assign m_axis_tlast = (state == ST_EMIT_HDR) ? ((hdr_idx == 3'd7) && (n_records == 32'd0)) :
-                          (state == ST_EMIT_REC) ? ((word_idx == 3'd4) && last_rec) : 1'b0;
+    assign m_axis_tlast = (state == ST_EMIT_HDR)   ? ((hdr_idx == 3'd7) && (n_records == 32'd0)) :
+                          (state == ST_EMIT_REC)   ? ((word_idx == 3'd4) && last_rec) :
+                          (state == ST_ABORT_LAST) ? 1'b1 : 1'b0;
 
 endmodule
 

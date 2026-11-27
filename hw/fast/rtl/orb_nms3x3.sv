@@ -23,10 +23,10 @@
 `timescale 1ns/1ps
 
 module orb_nms3x3 #(
-    parameter MAP_W = 474,
-    parameter MAP_H = 634,
-    parameter X_OFF = 3,          // image x of map column 0
-    parameter Y_OFF = 3           // image y of map row 0
+    parameter MAP_W = vslam_cfg_pkg::IMG_W - 2*vslam_cfg_pkg::NMS_BORDER,
+    parameter MAP_H = vslam_cfg_pkg::IMG_H - 2*vslam_cfg_pkg::NMS_BORDER,
+    parameter X_OFF = vslam_cfg_pkg::NMS_BORDER,          // image x of map column 0
+    parameter Y_OFF = vslam_cfg_pkg::NMS_BORDER           // image y of map row 0
 )(
     input  wire         clk,
     input  wire         rst,

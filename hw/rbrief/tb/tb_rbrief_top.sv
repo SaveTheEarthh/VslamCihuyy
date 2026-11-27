@@ -14,8 +14,8 @@
 
 module tb_rbrief_top;
 
-    localparam int N_TESTS = 100;    // samakan dengan jumlah tes di Python
-    localparam int PIX_PER = 1369;   // 37 x 37
+    localparam int N_TESTS = vslam_cfg_pkg::RBRIEF_N_TESTS;    // samakan dengan jumlah tes di Python
+    localparam int PIX_PER = vslam_cfg_pkg::PATCH_WIN * vslam_cfg_pkg::PATCH_WIN; // 37 x 37
 
     // -------------------------------------------------------------------------
     // Modul yang diuji
@@ -29,7 +29,7 @@ module tb_rbrief_top;
     logic                busy, done;
     logic [255:0]        descriptor;
 
-    rbrief_top #(.PATTERN_FILE("vectors/pattern_rom.hex")) dut (
+    rbrief_top #(.PATTERN_FILE(vslam_cfg_pkg::PATTERN_FILE)) dut (
         .clk        (clk),
         .rst_n      (rst_n),
         .start      (start),

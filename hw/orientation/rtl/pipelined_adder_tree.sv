@@ -8,8 +8,8 @@
 // din packs the inputs: element i is din[i*W +: W].   (L and OW: do not override)
 // -----------------------------------------------------------------------------
 module pipelined_adder_tree #(
-    parameter int N      = 37,
-    parameter int W      = 8,
+    parameter int N      = vslam_cfg_pkg::PATCH_WIN,
+    parameter int W      = vslam_cfg_pkg::PIX_W,
     parameter bit SIGNED = 1'b0,
     parameter int L      = $clog2(N),
     parameter int OW     = W + L

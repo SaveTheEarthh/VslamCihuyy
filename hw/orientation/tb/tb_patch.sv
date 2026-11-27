@@ -9,9 +9,9 @@
 module tb_patch;
 `include "patch_params.svh"          // N_PATCH, N_SECT
 
-    localparam int PIX_W = 8;
-    localparam int IMG_W = 37;
-    localparam int IMG_H = 37;
+    localparam int PIX_W = vslam_cfg_pkg::PIX_W;
+    localparam int IMG_W = vslam_cfg_pkg::PATCH_WIN;
+    localparam int IMG_H = vslam_cfg_pkg::PATCH_WIN;
     localparam int NFRM  = IMG_W * IMG_H;
     localparam int NPIX  = NFRM * N_PATCH;
     localparam int CW    = $clog2(IMG_W);

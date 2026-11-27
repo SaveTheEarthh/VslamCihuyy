@@ -21,12 +21,19 @@ Convention: the newest column enters at window x = -18, so the hardware frame is
 mirrored in x:  m10_hw = -m10_image  and  theta_img = 180 - theta_hw (mod 360).
 """
 import math
+import os
 import random
+import sys
 from collections import deque
 from typing import NamedTuple
 
-WINDOW = 37
-HALF = WINDOW // 2          # 18
+_COMMON_MODEL = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../common/model"))
+if _COMMON_MODEL not in sys.path:
+    sys.path.insert(0, _COMMON_MODEL)
+from vslam_cfg import CFG
+
+WINDOW = int(CFG.PATCH_WIN)
+HALF = int(CFG.PATCH_HALF)
 _YS = tuple(range(-HALF, HALF + 1))
 
 
@@ -49,7 +56,7 @@ class OrientationModule:
                "nearest" comparators use tan(sector boundary) (true nearest sector).
     """
 
-    def __init__(self, n_sectors=64, rounding="paper", tan_frac_bits=8):
+    def __init__(self, n_sectors=int(CFG.N_SECT), rounding="paper", tan_frac_bits=int(CFG.ORIENT_TAN_FRAC)):
         if n_sectors < 4 or n_sectors % 4:
             raise ValueError("n_sectors must be a positive multiple of 4")
         if rounding not in ("paper", "nearest"):

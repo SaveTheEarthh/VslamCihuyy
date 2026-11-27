@@ -29,8 +29,12 @@ import random
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+_COMMON_MODEL = os.path.normpath(os.path.join(HERE, "../../../common/model"))
+if _COMMON_MODEL not in sys.path:
+    sys.path.insert(0, _COMMON_MODEL)
 sys.path.insert(0, os.path.join(HERE, "..", "model"))   # golden model lives in ../model
 
+from vslam_cfg import CFG
 from orientation_only import HALF, OrientationModule, WINDOW
 
 
@@ -68,9 +72,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--w", type=int, default=96)
     ap.add_argument("--h", type=int, default=64)
-    ap.add_argument("--sectors", type=int, default=64)
+    ap.add_argument("--sectors", type=int, default=int(CFG.N_SECT))
     ap.add_argument("--rounding", default="paper", choices=["paper", "nearest"])
-    ap.add_argument("--frac-bits", type=int, default=8)
+    ap.add_argument("--frac-bits", type=int, default=int(CFG.ORIENT_TAN_FRAC))
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--out-dir", default=HERE)
     ap.add_argument("--rtl-dir", default=default_rtl if os.path.isdir(default_rtl) else HERE)

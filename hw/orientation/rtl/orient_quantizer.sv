@@ -13,8 +13,8 @@
 //   latency = 4 clocks:  Q0 abs/quadrant | Q1 products | Q2 compare | Q3 encode
 // -----------------------------------------------------------------------------
 module orient_quantizer #(
-    parameter int MW     = 22,
-    parameter int N_SECT = 64,
+    parameter int MW     = vslam_cfg_pkg::PIX_W + 14,
+    parameter int N_SECT = vslam_cfg_pkg::N_SECT,
     parameter int NQ     = N_SECT / 4,
     parameter int SEC_W  = $clog2(N_SECT / 4),
     parameter int TAG_W  = 1

@@ -12,10 +12,10 @@
 
 module tb_orb_pyramid_top;
 
-    parameter IMG_W      = 480;
-    parameter IMG_H      = 640;
-    parameter ROUND      = 1;
-    parameter S_DATA_W   = 32;
+    parameter IMG_W      = vslam_cfg_pkg::UNIT_TB_IMG_W;
+    parameter IMG_H      = vslam_cfg_pkg::UNIT_TB_IMG_H;
+    parameter ROUND      = vslam_cfg_pkg::PYR_ROUND;
+    parameter S_DATA_W   = vslam_cfg_pkg::AXIS_PIX_W;
     parameter FIFO_DEPTH = 16;
     parameter GAPS       = 0;
     parameter NFRAMES    = 2;

@@ -10,7 +10,7 @@
 module tb_orient;
 `include "sim_params.svh"      // IMG_W IMG_H N_SECT N_WIN N_KP N_TOP
 
-    localparam int PIX_W = 8;
+    localparam int PIX_W = vslam_cfg_pkg::PIX_W;
     localparam int CW    = $clog2(IMG_W);
     localparam int RW    = $clog2(IMG_H);
     localparam int SEC_W = $clog2(N_SECT / 4);
@@ -121,9 +121,11 @@ module tb_orient;
     logic [SEC_W-1:0] t_sec;
     orient_top #(.PIX_W(PIX_W), .IMG_W(IMG_W), .IMG_H(IMG_H), .N_SECT(N_SECT)) dut_top (
         .clk(clk), .rst_n(rst_n), .pix_valid(pix_valid), .pix_sof(pix_sof), .pix_data(pix_data),
-        .kp_in_valid(kp_valid), .kp_in_x(kp_x), .kp_in_y(kp_y), .kp_in_ready(kp_ready),
+        .kp_in_valid(kp_valid), .kp_in_x(kp_x), .kp_in_y(kp_y), .kp_in_aux(1'b0), .kp_in_ready(kp_ready),
         .kp_flush(1'b0),
-        .out_valid(t_valid), .out_x(t_x), .out_y(t_y), .out_quad(t_quad), .out_sector(t_sec));
+        .out_valid(t_valid), .out_x(t_x), .out_y(t_y), .out_quad(t_quad), .out_sector(t_sec), .out_aux(),
+        .kp_push_o(), .kp_pop_o(), .kp_drop_o(),
+        .lb_col_valid_o(), .lb_col_data_o());
 
     // ---- checkers ----------------------------------------------------------------------------
     int n_core = 0, err_core = 0, n_top = 0, err_top = 0;

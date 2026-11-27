@@ -31,7 +31,7 @@ function Ensure-Vectors {
         Push-Location $feSim
         python ..\..\pyramid\model\orb_pyramid_golden.py --input test.png --outdir . | Out-Null
         if ($LASTEXITCODE -ne 0) { Pop-Location; throw "orb_pyramid_golden.py (frontend) failed" }
-        python ..\model\orb_frontend_golden.py --dir . --fast-thr 20 | Out-Null
+        python ..\model\orb_frontend_golden.py --dir . | Out-Null
         if ($LASTEXITCODE -ne 0) { Pop-Location; throw "orb_frontend_golden.py failed" }
         Pop-Location
     }
@@ -40,8 +40,19 @@ function Ensure-Vectors {
     if (-not (Test-Path (Join-Path $feSim "sys_expected_counts.hex"))) {
         Write-Host "[prep] Generating full-system golden vectors..."
         Push-Location $feSim
-        python ..\model\orb_system_golden.py gen --input ..\..\rbrief\sim\tes_gambar.jpg --outdir . | Out-Null
+        $sysIn = if (Test-Path "input_custom.jpg") { "input_custom.jpg" } else { "..\..\rbrief\sim\tes_gambar.jpg" }
+        python ..\model\orb_system_golden.py gen --input $sysIn --outdir . | Out-Null
         if ($LASTEXITCODE -ne 0) { Pop-Location; throw "orb_system_golden.py gen failed" }
+        Pop-Location
+    }
+
+    # 2c. Unified PL frontend golden vectors (Extractor + Matcher)
+    if (-not (Test-Path (Join-Path $feSim "pl_counts.hex"))) {
+        Write-Host "[prep] Generating PL frontend golden vectors..."
+        Push-Location $feSim
+        $plIn = if (Test-Path "input_custom.jpg") { "input_custom.jpg" } else { "..\..\rbrief\sim\tes_gambar.jpg" }
+        python ..\model\vslam_pl_golden.py gen --input $plIn --outdir . | Out-Null
+        if ($LASTEXITCODE -ne 0) { Pop-Location; throw "vslam_pl_golden.py gen failed" }
         Pop-Location
     }
 
@@ -67,6 +78,17 @@ function Ensure-Vectors {
         if ($LASTEXITCODE -ne 0) { Pop-Location; throw "rbrief_python.py failed" }
         Pop-Location
     }
+
+    # 5. Matcher SV golden vectors (EuRoC mh01_300_1)
+    $matSim = Join-Path $repoRoot "hw\matcher\sim"
+    if (-not (Test-Path (Join-Path $matSim "sv_eu_cfg.hex"))) {
+        Write-Host "[prep] Generating matcher SV golden vectors..."
+        $matGen = Join-Path $buildDir "gen_sv_vectors.exe"
+        & gcc -O2 -std=c99 -Wall -Wextra -Ihw\matcher\hls -Ihw\matcher\model -o $matGen hw\matcher\model\gen_sv_vectors.c hw\matcher\model\orb_host.c hw\matcher\model\orb_match_ref.c -lm
+        if ($LASTEXITCODE -ne 0) { throw "gcc gen_sv_vectors failed" }
+        & $matGen (Join-Path $matSim "data\mh01_300_1.bin") $matSim | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "gen_sv_vectors.exe failed" }
+    }
 }
 
 Ensure-Vectors
@@ -75,13 +97,17 @@ $tests = @(
     @{ Name = "tb_image_pyramid";   Top = "TBImagePyramid";    Tb = "hw\pyramid\tb\tb_image_pyramid.sv";       SimDir = "hw\pyramid\sim";      Inc = "";                    Args = "" },
     @{ Name = "tb_orb_pyramid_top"; Top = "tb_orb_pyramid_top";Tb = "hw\pyramid\tb\tb_orb_pyramid_top.sv";     SimDir = "hw\pyramid\sim";      Inc = "";                    Args = "" },
     @{ Name = "tb_frontend";        Top = "TB_Frontend";       Tb = "hw\frontend_top\tb\tb_frontend.sv";      SimDir = "hw\frontend_top\sim"; Inc = "";                    Args = "" },
-    @{ Name = "tb_system_top";      Top = "tb_system_top";     Tb = "hw\frontend_top\tb\tb_system_top.sv";    SimDir = "hw\frontend_top\sim"; Inc = "";                    Args = "" },
-    @{ Name = "tb_record_writer";   Top = "tb_record_writer";  Tb = "hw\frontend_top\tb\tb_record_writer.sv"; SimDir = "hw\frontend_top\sim"; Inc = "";                    Args = "" },
-    @{ Name = "tb_orient_gap0";     Top = "tb_orient";         Tb = "hw\orientation\tb\tb_orient.sv";         SimDir = "hw\orientation\sim";  Inc = "hw\orientation\sim";  Args = "" },
-    @{ Name = "tb_orient_gap40";    Top = "tb_orient";         Tb = "hw\orientation\tb\tb_orient.sv";         SimDir = "hw\orientation\sim";  Inc = "hw\orientation\sim";  Args = "+gap=40" },
-    @{ Name = "tb_trig_decoder";    Top = "tb_trig_decoder";   Tb = "hw\rbrief\tb\tb_trig_decoder.sv";        SimDir = "hw\rbrief\sim";       Inc = "";                    Args = "" },
-    @{ Name = "tb_rbrief";          Top = "tb_rbrief";         Tb = "hw\rbrief\tb\tb_rbrief.sv";              SimDir = "hw\rbrief\sim";       Inc = "";                    Args = "" },
-    @{ Name = "tb_rbrief_top";      Top = "tb_rbrief_top";     Tb = "hw\rbrief\tb\tb_rbrief_top.sv";          SimDir = "hw\rbrief\sim";       Inc = "";                    Args = "" }
+    @{ Name = "tb_system_top";      Top = "tb_system_top";     Tb = "hw\frontend_top\tb\tb_system_top.sv";    SimDir = "hw\frontend_top\sim"; Inc = "";                    Flags = "";           Args = "" },
+    @{ Name = "tb_record_writer";   Top = "tb_record_writer";  Tb = "hw\frontend_top\tb\tb_record_writer.sv"; SimDir = "hw\frontend_top\sim"; Inc = "";                    Flags = "";           Args = "" },
+    @{ Name = "tb_vslam_pl_top";    Top = "tb_vslam_pl_top";   Tb = "hw\frontend_top\tb\tb_vslam_pl_top.sv";  SimDir = "hw\frontend_top\sim"; Inc = "";                    Flags = "";           Args = "" },
+    @{ Name = "tb_sec2_bugs";       Top = "tb_sec2_bugs";      Tb = "hw\frontend_top\tb\tb_sec2_bugs.sv";     SimDir = "hw\frontend_top\sim"; Inc = "";                    Flags = "-DPOST_FIX"; Args = "" },
+    @{ Name = "tb_frontend_fixes";  Top = "tb_frontend_fixes"; Tb = "hw\frontend_top\tb\tb_frontend_fixes.sv";SimDir = "hw\rbrief\sim";        Inc = "";                    Flags = "-DPOST_FIX"; Args = "" },
+    @{ Name = "tb_orb_match_sv";    Top = "tb_orb_match_sv";   Tb = "hw\matcher\tb\tb_orb_match_sv.sv";       SimDir = "hw\matcher\sim";      Inc = "";                    Flags = "";           Args = "" },
+    @{ Name = "tb_orient_gap0";     Top = "tb_orient";         Tb = "hw\orientation\tb\tb_orient.sv";         SimDir = "hw\orientation\sim";  Inc = "hw\orientation\sim";  Flags = "";           Args = "" },
+    @{ Name = "tb_orient_gap40";    Top = "tb_orient";         Tb = "hw\orientation\tb\tb_orient.sv";         SimDir = "hw\orientation\sim";  Inc = "hw\orientation\sim";  Flags = "";           Args = "+gap=40" },
+    @{ Name = "tb_trig_decoder";    Top = "tb_trig_decoder";   Tb = "hw\rbrief\tb\tb_trig_decoder.sv";        SimDir = "hw\rbrief\sim";       Inc = "";                    Flags = "";           Args = "" },
+    @{ Name = "tb_rbrief";          Top = "tb_rbrief";         Tb = "hw\rbrief\tb\tb_rbrief.sv";              SimDir = "hw\rbrief\sim";       Inc = "";                    Flags = "";           Args = "" },
+    @{ Name = "tb_rbrief_top";      Top = "tb_rbrief_top";     Tb = "hw\rbrief\tb\tb_rbrief_top.sv";          SimDir = "hw\rbrief\sim";       Inc = "";                    Flags = "";           Args = "" }
 )
 
 $passed = 0
@@ -93,11 +119,11 @@ foreach ($t in $tests) {
     if (-not $compiled.ContainsKey($t.Top)) {
         $prevEAP = $ErrorActionPreference
         $ErrorActionPreference = "Continue"
-        if ($t.Inc -ne "") {
-            $compileOut = & iverilog -g2012 -Wall "-I$($t.Inc)" -s $t.Top -o $outFile -c scripts\rtl.f $t.Tb 2>&1 | ForEach-Object { "$_" }
-        } else {
-            $compileOut = & iverilog -g2012 -Wall -s $t.Top -o $outFile -c scripts\rtl.f $t.Tb 2>&1 | ForEach-Object { "$_" }
-        }
+        $ivArgs = @("-g2012", "-Wall")
+        if ($t.Inc -ne "") { $ivArgs += "-I$($t.Inc)" }
+        if ($t.ContainsKey("Flags") -and $t.Flags -ne "") { $ivArgs += $t.Flags }
+        $ivArgs += @("-s", $t.Top, "-o", $outFile, "-c", "scripts\rtl.f", $t.Tb)
+        $compileOut = & iverilog @ivArgs 2>&1 | ForEach-Object { "$_" }
         $compileCode = $LASTEXITCODE
         $ErrorActionPreference = $prevEAP
         if ($compileCode -ne 0) {
@@ -132,6 +158,10 @@ foreach ($t in $tests) {
             Push-Location (Join-Path $repoRoot $t.SimDir)
             python ..\model\orb_system_golden.py plot --dir . | Out-Null
             Pop-Location
+        } elseif ($t.Name -eq "tb_vslam_pl_top") {
+            Push-Location (Join-Path $repoRoot $t.SimDir)
+            python ..\model\vslam_pl_golden.py plot --dir . | Out-Null
+            Pop-Location
         }
     } else {
         Write-Host "$($t.Name): FAIL"
@@ -154,6 +184,30 @@ if (($beCode -eq 0) -and ($beText -match "BACKEND_TEST:\s*PASS")) {
 } else {
     Write-Host "test_backend: FAIL"
     $beOut | Select-Object -Last 15 | ForEach-Object { Write-Host "  $_" }
+    $failed++
+}
+
+# PS Buffer-B -> RTL orb_match_top bridge (needs ps_bufb_*.hex written by test_backend.py Test F)
+$bridgeOut = Join-Path $buildDir "tb_ps_bufb_match.out"
+$prevEAP = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+$brComp = & iverilog -g2012 -Wall -s tb_ps_bufb_match -o $bridgeOut -c scripts\rtl.f hw\frontend_top\tb\tb_ps_bufb_match.sv 2>&1 | ForEach-Object { "$_" }
+$brCompCode = $LASTEXITCODE
+$brText = ""
+if ($brCompCode -eq 0) {
+    Push-Location (Join-Path $repoRoot "hw\matcher\sim")
+    $brText = & vvp $bridgeOut 2>&1 | ForEach-Object { "$_" } | Out-String
+    $brCode = $LASTEXITCODE
+    Pop-Location
+}
+$ErrorActionPreference = $prevEAP
+if ($brText -ne "") { Set-Content -Path (Join-Path $buildDir "tb_ps_bufb_match.log") -Value $brText }
+if (($brCompCode -eq 0) -and ($brCode -eq 0) -and ($brText -match "TB_RESULT:\s*PASS")) {
+    Write-Host "tb_ps_bufb_match: PASS"
+    $passed++
+} else {
+    Write-Host "tb_ps_bufb_match: FAIL"
+    ($brComp + $brText) | Select-Object -Last 15 | ForEach-Object { Write-Host "  $_" }
     $failed++
 }
 
