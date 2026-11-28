@@ -58,3 +58,21 @@ is the same kernel with `lo = 0, hi = n_train`, no window, all levels.
 AXI-Lite registers: see `orb_match_prj/sol_kv260/impl/ip/drivers/*/src/xorb_match_hls_hw.h`.
 All six buffers (plus the 257-entry ratio table) go through one AXI master (`m_axi_gmem`),
 so connect it to one HP port and pass physical addresses of contiguous buffers.
+
+## Windows PowerShell (SV standalone & PS Buffer-B)
+
+- `model/gen_sv_vectors.c`: Exports EuRoC `data/mh01_300_1.bin` to `sim/sv_eu_{cfg,stream,expected}.hex`.
+- `tb/tb_orb_match_sv.sv`: Standalone SV testbench for `orb_match_top` (pure sync reset, `CTRL[1]` SW abort -> `S_ABORT_LAST`, busy config guard, `MAX_TRAIN/QUERY` clamp `CTRL[2]`, and single-write-port BRAM `md_mem` in `orb_lane.sv`).
+- `hw/frontend_top/tb/tb_ps_bufb_match.sv`: Co-verifies PS `orb_records.pack_matcher_job_stream()` vectors (`sim/ps_bufb_*.hex`) against `orb_match_top`.
+
+```powershell
+# 1. Build vector generator and dump EuRoC SV hex vectors
+New-Item -ItemType Directory -Force build | Out-Null
+gcc -O2 -std=c99 -Wall -Wextra -Ihw\matcher\hls -Ihw\matcher\model -o build\gen_sv_vectors.exe hw\matcher\model\gen_sv_vectors.c hw\matcher\model\orb_host.c hw\matcher\model\orb_match_ref.c -lm
+.\build\gen_sv_vectors.exe hw\matcher\sim\data\mh01_300_1.bin hw\matcher\sim
+
+# 2. Run SV matcher testbench (Icarus Verilog)
+Push-Location hw\matcher\sim
+iverilog -g2012 -Wall -s tb_orb_match_sv -o ..\..\..\build\tb_orb_match_sv.out -c ..\..\..\scripts\rtl.f ..\tb\tb_orb_match_sv.sv ; vvp ..\..\..\build\tb_orb_match_sv.out
+Pop-Location
+```

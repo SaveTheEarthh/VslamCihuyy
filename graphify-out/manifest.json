@@ -426,9 +426,9 @@
     "semantic_hash": ""
   },
   "docs/integration.md": {
-    "mtime": 1795654520.4623728,
-    "seen": 1795654548.3553023,
-    "ast_hash": "10808d41b9e8f68d04a55db2f29cfa3c",
+    "mtime": 1795746437.9298456,
+    "seen": 1795793192.7852738,
+    "ast_hash": "f6e8b234fa1793ec48c18037d739402c",
     "semantic_hash": ""
   },
   "docs/interfaces.md": {
@@ -951,6 +951,24 @@
     "mtime": 1795709189.2243843,
     "seen": 1795744711.0885162,
     "ast_hash": "af2ae5ad72b858e31ba3564684587488",
+    "semantic_hash": ""
+  },
+  "sw/host/export_3d_ply.py": {
+    "mtime": 1795839324.1759453,
+    "seen": 1795839404.9550078,
+    "ast_hash": "c1f62b19158f15d7cad6138d0219f2f9",
+    "semantic_hash": ""
+  },
+  "sw/host/testVid_full_v2_result.png": {
+    "mtime": 1795746339.0098157,
+    "seen": 1795793192.7852738,
+    "ast_hash": "ce6aae642386a3b316b79666a485ac54",
+    "semantic_hash": ""
+  },
+  "sw/host/render_overlay_video.py": {
+    "mtime": 1795855186.6795323,
+    "seen": 1795855263.1547196,
+    "ast_hash": "b45e1b4c7250372ef0b3f2ad3392b711",
     "semantic_hash": ""
   }
 }
