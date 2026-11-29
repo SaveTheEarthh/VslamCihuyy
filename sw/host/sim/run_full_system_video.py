@@ -18,8 +18,10 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.normpath(os.path.join(HERE, "../.."))
+HOST_DIR = os.path.normpath(os.path.join(HERE, ".."))
+ROOT = os.path.normpath(os.path.join(HERE, "../../.."))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HOST_DIR, "src"))
 sys.path.insert(0, os.path.join(ROOT, "common/model"))
 sys.path.insert(0, os.path.join(ROOT, "hw/pyramid/model"))
 sys.path.insert(0, os.path.join(ROOT, "hw/frontend_top/model"))
@@ -95,7 +97,7 @@ def _verify_rtl_frame_bitexact(pkt, gold_feats: List[Dict], frame_idx: int) -> N
     assert rtl_set == gold_set, f"frame {frame_idx}: RTL vs golden feature/descriptor mismatch"
 
 
-def _compile_xsim() -> None:
+def _compile_xsim(width: int, height: int) -> None:
     os.makedirs(XSIM_WORK, exist_ok=True)
     rtl_files = []
     with open(os.path.join(ROOT, "scripts/rtl.f"), encoding="utf-8") as fh:
@@ -107,9 +109,12 @@ def _compile_xsim() -> None:
     ori_inc = os.path.join(ROOT, "hw/orientation/rtl")
     rb_inc = os.path.join(ROOT, "hw/rbrief/rtl")
     tb_sv = os.path.join(ROOT, "hw/frontend_top/tb/tb_vslam_video.sv")
+    defs_f = os.path.join(XSIM_WORK, "xvlog_defs.f")
+    with open(defs_f, "w", encoding="utf-8") as fd:
+        fd.write(f"-d\nVID_IMG_W={int(width)}\n-d\nVID_IMG_H={int(height)}\n")
 
     subprocess.run(
-        [os.path.join(VIVADO_BIN, "xvlog.bat"), "-nolog", "-sv", "-i", ori_inc, "-i", rb_inc, *rtl_files, tb_sv],
+        [os.path.join(VIVADO_BIN, "xvlog.bat"), "-nolog", "-sv", "-f", "xvlog_defs.f", "-i", ori_inc, "-i", rb_inc, *rtl_files, tb_sv],
         cwd=XSIM_WORK,
         check=True,
     )
@@ -411,7 +416,7 @@ def main() -> None:
     ap.add_argument("--stride", type=int, default=24)
     ap.add_argument("--max-frames", type=int, default=30)
     ap.add_argument("--workdir", default=os.path.join(ROOT, "build/testVid_full_system"))
-    ap.add_argument("--plot", default=os.path.join(HERE, "testVid_full_system_result.png"))
+    ap.add_argument("--plot", default=os.path.join(HOST_DIR, "results", "testVid_full_system_result.png"))
     ap.add_argument("--artifact-copy", default="")
     ap.add_argument("--skip-compile", action="store_true")
     ap.add_argument("--th-dist", type=int, default=64)
@@ -471,7 +476,7 @@ def main() -> None:
     if args.skip_compile and os.path.exists(snap_dir):
         print(f"Reusing compiled xsim snapshot: {snap_dir}", flush=True)
     else:
-        _compile_xsim()
+        _compile_xsim(args.width, args.height)
 
     print("=== Phase 2: Running PL RTL Extractor (vslam_pl_top.u_extractor) ===", flush=True)
     _run_xsim_mode("extract", "io")

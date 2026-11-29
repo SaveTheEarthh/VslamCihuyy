@@ -5,7 +5,7 @@
 //   Test 2: Buffer overflow + 50% random backpressure + AXI4-Stream stability
 //   Test 3: Mid-frame reset during ST_EMIT_REC + clean recovery
 //   Test 4: Real RTL dump (459 features from hw_sys_features.txt) -> checks all
-//           2303 words and writes sw/host/frame0_rtl.bin (18424 bytes)
+//           2303 words and writes sw/host/data/frame0_rtl.bin (18424 bytes)
 //   Test 5: Live pairwise integration (orb_frontend_top -> orb_record_writer)
 //           on a 96x84 corner frame with input bubbles and AXI backpressure
 // ============================================================================
@@ -331,7 +331,7 @@ module tb_record_writer;
         $display("Test 3 (mid-frame reset + recovery): words=%0d err=%0d", rx_cnt, total_err);
 
         // ====================================================================
-        // Test 4: Real RTL dump (hw_sys_features.txt) -> sw/host/frame0_rtl.bin
+        // Test 4: Real RTL dump (hw_sys_features.txt) -> sw/host/data/frame0_rtl.bin
         // ====================================================================
         begin
             int fd_in, fd_bin, rc;
@@ -382,7 +382,7 @@ module tb_record_writer;
             @(posedge clk);
             b_fdone  <= 1'b0;
 
-            fd_bin = $fopen("../../../sw/host/frame0_rtl.bin", "wb");
+            fd_bin = $fopen("../../../sw/host/data/frame0_rtl.bin", "wb");
             rx_cnt = 0;
             cyc_b  = 0;
             while (cyc_b < MAX_RX_WORDS * 4) begin
@@ -420,7 +420,7 @@ module tb_record_writer;
                 if (rx_words[8 + i*5 + 3] !== sys_desc[i][255:192]) total_err++;
                 if (rx_words[8 + i*5 + 4] !== exp_w4)               total_err++;
             end
-            $display("Test 4 (real RTL dump %0d feats -> sw/host/frame0_rtl.bin): words=%0d err=%0d",
+            $display("Test 4 (real RTL dump %0d feats -> sw/host/data/frame0_rtl.bin): words=%0d err=%0d",
                      n_sys, rx_cnt, total_err);
         end
 

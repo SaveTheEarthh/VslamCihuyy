@@ -14,7 +14,7 @@
 | `hw/orientation/` | **Implemented** | `rtl/`: 9 modules + `orient_tan_table.svh` (`orient_core`/`orient_top` export `lb_col_*`; `kp_fifo` infers BRAM FWFT for `AW>=8`); `tb/`: `tb_orient.sv`, `tb_patch.sv`; `model/`: `orientation_only.py` |
 | `hw/rbrief/` | **Implemented** | `rtl/`: `trig_decoder.sv`, `rbrief.sv`, `rbrief_fast.sv`, `rbrief_top.sv`, `rbrief_lut.svh`; `tb/`: `tb_trig_decoder.sv`, `tb_rbrief.sv`, `tb_rbrief_top.sv`; `model/`: `rbrief_python.py` (OpenCV `bit_pattern_31_`, `pix_a < pix_b`, `rbrief_lut.svh` generator), `trig_decoder.py` |
 | `hw/frontend_top/` | **Implemented** | `rtl/`: `orb_frontend_level.sv`, `orb_extractor_level.sv`, `orb_frontend_top.sv`, `orb_record_writer.sv`, `orb_extractor_ip.sv`, `vslam_pl_top.sv`; `tb/`: `tb_frontend.sv`, `tb_system_top.sv`, `tb_record_writer.sv`, `tb_vslam_pl_top.sv`, `tb_sec2_bugs.sv`, `tb_frontend_fixes.sv`, `tb_ps_bufb_match.sv`; `model/`: `orb_frontend_golden.py`, `orb_system_golden.py`, `vslam_pl_golden.py` |
-| `sw/host/` | **Implemented** | `orb_records.py` (Buffer-A & Q11.8 Buffer-B DMA1 codec), `orb_backend.py` (OctTree, scaling, undistort, matcher, cheirality LO-RANSAC pose + BA), `test_backend.py` |
+| `sw/host/` | **Implemented** | `src/`: `orb_records.py` (Buffer-A & Q11.8 Buffer-B DMA1 codec), `orb_backend.py` (OctTree, scaling, undistort, matcher, cheirality LO-RANSAC pose + BA); `sim/`: video/3D/overlay runners; `test/test_backend.py` |
 | `hw/matcher/` | **Implemented** | `rtl/`: `orb_match_pkg.sv`, `orb_lane.sv`, `orb_match_core.sv`, `orb_match_top.sv`; `tb/`: `tb_orb_match_sv.sv`, `tb_orb_match.c`; `hls/` & `model/` |
 | `scripts/` | **Implemented** | `rtl.f` (`vslam_cfg_pkg` + `+incdir+hw/rbrief/rtl` + 31 RTL `.sv` modules), `run_all.ps1` (vector gen + Icarus + PS backend + `tb_ps_bufb_match`), `synth_k26_ooc.tcl` (Vivado 2026.1 OOC K26 synth/timing/util) |
 | `docs/notes/` | Docs | `pyramid_verilog_explanation.md`, `frontend_verilog_explanation.md`, `pyramid_python_explanation.md`, `image_pyramid_workflow_guide.md` |
@@ -252,7 +252,7 @@ flowchart LR
 3. **Score sideband in `kp_fifo` & registered `rptr_p1`:** `AUX_W=12` score sideband is packed directly inside `orient_top.u_fifo` (`kp_fifo` BRAM FWFT with registered `rptr_p1` / `eq_one`) and forwarded through `kp_match.out_aux`, eliminating `u_score_fifo`.
 4. **Shared 37×37×6-bit window buffer & shared `rbrief_fast` (#1, #2):** `orb_extractor_level` taps `u_orient`'s 37-row `orient_linebuf` (`lb_col_*`) instead of duplicating BRAM and drops synchronous reset on the 37-column shift register; `orb_frontend_top` uses 4× 1-deep CE-only non-shifting `hold_win`/`hold_meta` registers + aged round-robin arbiter (`h_ovf[3:0]`), removing 3× 2-deep shifting skid queues and fixed-priority starvation while feeding 1× shared zero-multiplier `rbrief_fast` (`II=1`, `64:1` pre-rotated muxes).
 5. **OpenCV rBRIEF polarity (#6) & `s_axis_tlast` check (#5):** `vslam_cfg_pkg::BRIEF_CMP_LT = 1` sets `pix_a < pix_b` matching OpenCV `orb.cpp`; `orb_extractor_ip` flags early or missing `s_axis_tlast` in `CTRL[4]` / `ERR_STAT[8]`.
-6. **Unified AXI4-Lite decode & Buffer-B alignment (`sw/host/orb_records.py`):** Registered 3-state `AW`/`W`/`R` splitters (`addr[8]==0` -> `u_extractor`, `addr[8]==1` -> `u_matcher`); Buffer-B uses signed **Q11.8** verified bit-exact via `tb_ps_bufb_match.sv`.
+6. **Unified AXI4-Lite decode & Buffer-B alignment (`sw/host/src/orb_records.py`):** Registered 3-state `AW`/`W`/`R` splitters (`addr[8]==0` -> `u_extractor`, `addr[8]==1` -> `u_matcher`); Buffer-B uses signed **Q11.8** verified bit-exact via `tb_ps_bufb_match.sv`.
 7. **Hardening & matcher BRAM (#3, #4, #5):** `orb_extractor_ip` latches `frame_id`/`ts` on `start_pulse`, exits cleanly on short-frame early `s_axis_tlast`, and drains excess oversized beats (`flush_extra`) until closing `s_axis_tlast`; `orb_match_top`/`orb_match_core`/`orb_lane` use 100% synchronous reset, SW abort (`CTRL[1]` -> `S_ABORT_LAST`), busy config guard, `MAX_TRAIN`/`MAX_QUERY` clamp (`CTRL[2]`), and muxed single-write-port `md_mem` inferring `8× RAMB18E2`.
 
 ---
@@ -278,7 +278,7 @@ After applying frontend optimization & robustness fixes **#1–#6** and running 
 | `tb_orb_pyramid_top` | Icarus 12 | **PASS** *(2026-11-26)* | 480×640, 2 frames, 460739 back-pressure cycles, `0` err |
 | `tb_frontend` | Icarus 12 (`-Wall` `0` warn) | **PASS** *(2026-11-26)* | 480×640 (`ENABLE_EXTRACTOR=0`), L0..L3 exact (`1329/1329` L3 kps) |
 | `tb_system_top` | Vivado `xsim` | **PASS** *(2026-11-26)* | 144×108 (`input_custom.jpg`), OpenCV `<` polarity, `459/459` features (`L0=217, L1=139, L2=68, L3=35`), `arb_err=0` |
-| `tb_record_writer` | Icarus 12 (`-Wall` `0` warn) | **PASS** *(2026-11-26)* | Tests 1–5 (`0` err), `459` feats -> `sw/host/frame0_rtl.bin` (`2303` words) |
+| `tb_record_writer` | Icarus 12 (`-Wall` `0` warn) | **PASS** *(2026-11-26)* | Tests 1–5 (`0` err), `459` feats -> `sw/host/data/frame0_rtl.bin` (`2303` words) |
 | `tb_vslam_pl_top` | Vivado `xsim` | **PASS** *(2026-11-26)* | 104×84, Phases 1–5 `err=0`, F0=`190`, F1=`159`, RTL-to-RTL matches=`103/103` bit-exact |
 | `tb_orb_match_sv` | Icarus 12 | **PASS** *(2026-11-26)* | EuRoC `mh01_300_1` `69/69` bit-exact + reset/empty tests |
 | `tb_ps_bufb_match` | Icarus 12 (`-Wall` `0` warn) | **PASS** *(2026-11-26)* | PS `pack_matcher_job_stream()` (`407` train, `421` query, `4818` u64) -> `265/265` bit-exact, `0` mismatches |
@@ -307,7 +307,7 @@ From `util_summary.rpt`, `util_hier.rpt`, and `timing_summary.rpt` (out-of-conte
 
 1. **4 vs 8 pyramid levels (#7 excluded):** `orb_image_pyramid` and `orb_frontend_top` implement 4 levels (`L0..L3`), not 8 (`hw/pyramid/README.md`).
 2. **AXI-Stream / AXI4-Lite PL top wrapper & framing/abort (DONE):** `orb_extractor_ip` (`s_axis_tlast` check + `ST_ABORT_LAST`) and `vslam_pl_top` verified at `104×84` and synthesized in Vivado 2026.1.
-3. **Buffer-B coordinate alignment (`sw/host/orb_records.py`) (DONE):** Verified bit-exact via `tb_ps_bufb_match`. Open PS risk: `estimate_pose_and_triangulate()` uses 8-pt rank-2 + cheirality LO-RANSAC (future upgrade: 5-pt Essential + H/F selection).
+3. **Buffer-B coordinate alignment (`sw/host/src/orb_records.py`) (DONE):** Verified bit-exact via `tb_ps_bufb_match`. Open PS risk: `estimate_pose_and_triangulate()` uses 8-pt rank-2 + cheirality LO-RANSAC (future upgrade: 5-pt Essential + H/F selection).
 4. **OpenCV rBRIEF compatibility (DONE):** Official `bit_pattern_31_` (`PATTERN_USE_OPENCV = 1`) and `pix_a < pix_b` (`BRIEF_CMP_LT = 1`) are both active and cross-verified across RTL and Python. Note minor model convention: PL uses `xr = x*c - y*s` (`trig_decoder` angle16).
 5. **Legacy duplicate folders:** `test/orient/` and `src/python/vslam.py` remain untouched from earlier sessions.
 

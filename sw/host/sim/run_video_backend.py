@@ -17,8 +17,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.normpath(os.path.join(HERE, "../.."))
-sys.path.insert(0, HERE)
+HOST_DIR = os.path.normpath(os.path.join(HERE, ".."))
+ROOT = os.path.normpath(os.path.join(HERE, "../../.."))
+sys.path.insert(0, os.path.join(HOST_DIR, "src"))
 sys.path.insert(0, os.path.join(ROOT, "common/model"))
 sys.path.insert(0, os.path.join(ROOT, "hw/pyramid/model"))
 sys.path.insert(0, os.path.join(ROOT, "hw/frontend_top/model"))
@@ -545,7 +546,7 @@ def main() -> None:
     p.add_argument("--stride", type=int, default=0)
     p.add_argument("--max-frames", type=int, default=50)
     p.add_argument("--out-dir", default=os.path.join(ROOT, "build/testVid_backend"))
-    p.add_argument("--plot", default=os.path.join(HERE, "testVid_backend_result.png"))
+    p.add_argument("--plot", default=os.path.join(HOST_DIR, "results", "testVid_backend_result.png"))
     p.add_argument("--artifact-copy", default="")
     run_video(p.parse_args())
 

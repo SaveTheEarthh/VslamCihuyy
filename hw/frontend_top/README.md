@@ -16,12 +16,12 @@ Wires pyramid -> 4x extraction levels -> aged round-robin shared `rbrief_fast` -
 | `model/vslam_pl_golden.py` | Unified PL extractor+matcher Python reference (`104x84` default) generating `pl_*` vectors. |
 | `tb/tb_frontend.sv` | `TB_Frontend` (`480x640`, L0..L3 FAST/Gaussian/NMS check in Icarus). |
 | `tb/tb_system_top.sv` | `144x108` 4-level extractor co-sim (`459` features, `arb_err=0`; Vivado `xsim` recommended). |
-| `tb/tb_record_writer.sv` | Tests 1-5 on `orb_record_writer` + emits `sw/host/frame0_rtl.bin` for backend tests. |
+| `tb/tb_record_writer.sv` | Tests 1-5 on `orb_record_writer` + emits `sw/host/data/frame0_rtl.bin` for backend tests. |
 | `tb/tb_vslam_pl_top.sv` | Full `vslam_pl_top` co-sim (`104x84`, extractor + matcher + AXI-Lite decode, `103/103` matches). |
 | `tb/tb_sec2_bugs.sv` | Regression testbench (`10/10` with `-d POST_FIX`: frame/line resets, score FIFO, `tlast` errors). |
 | `tb/tb_frontend_fixes.sv` | Regression checks `1, 3, 4, 5a-5e, 6, 7a-7d` (extractor + matcher abort/clamp/busy guard, `6/6` in `xsim -d POST_FIX`). |
 | `tb/tb_ps_bufb_match.sv` | Verifies PS `pack_matcher_job_stream()` Buffer-B hex (`hw/matcher/sim/ps_bufb_*.hex`) against `orb_match_top`. |
-| `tb/tb_vslam_video.sv` | Video frame extractor + batch matcher testbench driven by `sw/host/run_full_system_video.py`. |
+| `tb/tb_vslam_video.sv` | Video frame extractor + batch matcher testbench driven by `sw/host/sim/run_full_system_video.py`. |
 
 ## Essential Commands (PowerShell)
 ```powershell

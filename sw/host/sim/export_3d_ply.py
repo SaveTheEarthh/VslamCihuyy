@@ -11,8 +11,10 @@ import cv2
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.normpath(os.path.join(HERE, "../.."))
+HOST_DIR = os.path.normpath(os.path.join(HERE, ".."))
+ROOT = os.path.normpath(os.path.join(HERE, "../../.."))
 sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HOST_DIR, "src"))
 sys.path.insert(0, os.path.join(ROOT, "common/model"))
 
 from vslam_cfg import CFG

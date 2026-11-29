@@ -13,8 +13,16 @@
 module tb_vslam_video;
 
     localparam int PIX_W       = vslam_cfg_pkg::AXIS_PIX_W;
+`ifdef VID_IMG_W
+    localparam int IMG_W       = `VID_IMG_W;
+`else
     localparam int IMG_W       = 104;
+`endif
+`ifdef VID_IMG_H
+    localparam int IMG_H       = `VID_IMG_H;
+`else
     localparam int IMG_H       = 184;
+`endif
     localparam int FRAME_PIX   = IMG_W * IMG_H;           // 19136
     localparam int BYTES_BEAT  = PIX_W / 8;               // 4
     localparam int FRAME_BEATS = FRAME_PIX / BYTES_BEAT;  // 4784

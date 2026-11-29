@@ -278,37 +278,47 @@ module orb_frontend_top #(
             end
 
             wire       any_req  = |hold_v;
-            wire [3:0] cand_req = (|(hold_v & aged)) ? (hold_v & aged) : hold_v;
+            wire [3:0] aged_req = hold_v & aged;
 
             always_comb begin
                 grant   = 4'b0000;
                 sel_lvl = rr_ptr;
-                case (rr_ptr)
-                    2'd0: begin
-                        if      (cand_req[0]) begin grant = 4'b0001; sel_lvl = 2'd0; end
-                        else if (cand_req[1]) begin grant = 4'b0010; sel_lvl = 2'd1; end
-                        else if (cand_req[2]) begin grant = 4'b0100; sel_lvl = 2'd2; end
-                        else if (cand_req[3]) begin grant = 4'b1000; sel_lvl = 2'd3; end
-                    end
-                    2'd1: begin
-                        if      (cand_req[1]) begin grant = 4'b0010; sel_lvl = 2'd1; end
-                        else if (cand_req[2]) begin grant = 4'b0100; sel_lvl = 2'd2; end
-                        else if (cand_req[3]) begin grant = 4'b1000; sel_lvl = 2'd3; end
-                        else if (cand_req[0]) begin grant = 4'b0001; sel_lvl = 2'd0; end
-                    end
-                    2'd2: begin
-                        if      (cand_req[2]) begin grant = 4'b0100; sel_lvl = 2'd2; end
-                        else if (cand_req[3]) begin grant = 4'b1000; sel_lvl = 2'd3; end
-                        else if (cand_req[0]) begin grant = 4'b0001; sel_lvl = 2'd0; end
-                        else if (cand_req[1]) begin grant = 4'b0010; sel_lvl = 2'd1; end
-                    end
-                    default: begin
-                        if      (cand_req[3]) begin grant = 4'b1000; sel_lvl = 2'd3; end
-                        else if (cand_req[0]) begin grant = 4'b0001; sel_lvl = 2'd0; end
-                        else if (cand_req[1]) begin grant = 4'b0010; sel_lvl = 2'd1; end
-                        else if (cand_req[2]) begin grant = 4'b0100; sel_lvl = 2'd2; end
-                    end
-                endcase
+                if (|aged_req) begin
+                    // Aged entries break ties fastest-rate first (L0->L1->L2->L3) so L0
+                    // (min 2-cycle NMS spacing) is guaranteed service within 1 wait cycle
+                    // while fresh L0 never preempts an already-aged L1..L3 entry.
+                    if      (aged_req[0]) begin grant = 4'b0001; sel_lvl = 2'd0; end
+                    else if (aged_req[1]) begin grant = 4'b0010; sel_lvl = 2'd1; end
+                    else if (aged_req[2]) begin grant = 4'b0100; sel_lvl = 2'd2; end
+                    else                  begin grant = 4'b1000; sel_lvl = 2'd3; end
+                end else begin
+                    case (rr_ptr)
+                        2'd0: begin
+                            if      (hold_v[0]) begin grant = 4'b0001; sel_lvl = 2'd0; end
+                            else if (hold_v[1]) begin grant = 4'b0010; sel_lvl = 2'd1; end
+                            else if (hold_v[2]) begin grant = 4'b0100; sel_lvl = 2'd2; end
+                            else if (hold_v[3]) begin grant = 4'b1000; sel_lvl = 2'd3; end
+                        end
+                        2'd1: begin
+                            if      (hold_v[1]) begin grant = 4'b0010; sel_lvl = 2'd1; end
+                            else if (hold_v[2]) begin grant = 4'b0100; sel_lvl = 2'd2; end
+                            else if (hold_v[3]) begin grant = 4'b1000; sel_lvl = 2'd3; end
+                            else if (hold_v[0]) begin grant = 4'b0001; sel_lvl = 2'd0; end
+                        end
+                        2'd2: begin
+                            if      (hold_v[2]) begin grant = 4'b0100; sel_lvl = 2'd2; end
+                            else if (hold_v[3]) begin grant = 4'b1000; sel_lvl = 2'd3; end
+                            else if (hold_v[0]) begin grant = 4'b0001; sel_lvl = 2'd0; end
+                            else if (hold_v[1]) begin grant = 4'b0010; sel_lvl = 2'd1; end
+                        end
+                        default: begin
+                            if      (hold_v[3]) begin grant = 4'b1000; sel_lvl = 2'd3; end
+                            else if (hold_v[0]) begin grant = 4'b0001; sel_lvl = 2'd0; end
+                            else if (hold_v[1]) begin grant = 4'b0010; sel_lvl = 2'd1; end
+                            else if (hold_v[2]) begin grant = 4'b0100; sel_lvl = 2'd2; end
+                        end
+                    endcase
+                end
             end
 
             always_ff @(posedge clk) begin

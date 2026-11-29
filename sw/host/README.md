@@ -1,29 +1,50 @@
-# sw/host — PS Driver, Backend & 3D Visualization Tools
+# sw/host — PS Driver, Video Simulation & 3D Visualization
 
-Standalone Python PS backend (`numpy`, `opencv-python`, `matplotlib`) interfacing bit-exact with PL Buffer-A / Buffer-B formats (`common/model/vslam_cfg.py`).
+Standalone Python PS backend (`numpy`, `opencv-python`, `matplotlib`, `scipy`) interfacing bit-exact with PL Buffer-A / Buffer-B formats (`common/model/vslam_cfg.py`).
 
-## Files
-| File | Role |
+## Folder Structure
+| Folder | Role |
 |---|---|
-| `orb_records.py` | Parses PL Buffer-A `.bin` (`"ORBK"` header + 40B records), packs signed **Q11.8** Buffer-B `orb_match_top` jobs (`pack_matcher_job_stream`), and unpacks 32-bit `{dist, idx}` matches. |
-| `orb_backend.py` | Oct-tree keypoint distribution, level-0 scaling, undistortion, software matcher helper, 8-pt rank-2 + cheirality LO-RANSAC pose & DLT triangulation (`estimate_pose_and_triangulate`). |
-| `test_backend.py` | Self-checking PS backend suite (Tests A–F: RTL `.bin` parse, real shift tracking, synthetic 3D pose accuracy, and exports `hw/matcher/sim/ps_bufb_*.hex` for RTL matcher co-sim). |
-| `run_full_system_video.py` | End-to-end closed-loop runner: feeds video frames into Vivado `xsim` (`vslam_pl_top` extractor + matcher), verifies bit-exactness, solves 3D odometry + loop closure, saves `summary.json` & summary PNG. |
-| `run_video_backend.py` | Fast Python-only video backend runner (skips RTL simulation, useful for quick tuning on real video). |
-| `export_3d_ply.py` | Exports saved sim results (or `--from-ply`) into CloudCompare `.ply` files (`vslam_3d_scene.ply`, `map_points.ply`, `camera_traj.ply`) + offline interactive `vslam_3d_viewer.html`. |
-| `render_overlay_video.py` | Renders synced 3-panel 3D-reprojection overlay + camera frustum + top-down comparison MP4 (`vslam_overlay_comparison.mp4`) and 4-frame `vslam_overlay_preview.png`. |
+| `src/` | **Essential core modules**: `orb_records.py` (Buffer-A `.bin` parser + signed **Q11.8** Buffer-B `orb_match_top` packer), `orb_backend.py` (OctTree culling, L0 scaling, undistort, matcher, 8-pt rank-2 + cheirality LO-RANSAC pose & DLT triangulation). |
+| `sim/` | **Video simulation & visualization runners**: `run_full_system_video.py` (PL RTL `xsim` `vslam_pl_top` + PS backend), `run_video_backend.py` (Python-only fast tuning), `export_3d_ply.py` (CloudCompare `.ply` + offline `vslam_3d_viewer.html`), `render_overlay_video.py` (synced 3D-overlay + frustum + top-down MP4). |
+| `test/` | **Backend unit & bridge tests**: `test_backend.py` (Tests A–F + exports `hw/matcher/sim/ps_bufb_*.hex`). |
+| `data/` | RTL & synthetic Buffer-A binary test fixtures (`frame0_rtl.bin`, `frame1_real_shift.bin`, `syn3d_frame0.bin`, `syn3d_frame1.bin`). |
+| `results/` | Generated visual plots (`backend_visual.png`, `testVid*_result.png`). |
 
-## Essential Commands (PowerShell)
+## Essential Commands (PowerShell, run from repo root)
+
+### 1. PS Backend Unit Tests
 ```powershell
-# 1. Verify PS backend (Tests A-F, expects BACKEND_TEST: PASS)
-python sw\host\test_backend.py
+python sw\host\test\test_backend.py   # Tests A-F, expects BACKEND_TEST: PASS
+```
 
-# 2. Full closed-loop PL RTL (xsim) + PS backend on a video
-python sw\host\run_full_system_video.py --video testVid.mp4 --stride 10 --max-frames 80 --th-dist 64 --ratio 0.9 --min-disp 0.8 --workdir build\my_run --plot sw\host\my_run_result.png
+### 2. Full Pipeline on a New Video (PL RTL `xsim` -> HTML 3D Map -> Overlay Video)
+Match `--width` / `--height` to the video aspect ratio:
+- **Landscape (`1280x720`, e.g. `testVid2.mp4`):** `--width 184 --height 104`
+- **Portrait (`720x1280`, e.g. `testVid.mp4`):** `--width 104 --height 184`
 
-# 3. Export CloudCompare .ply + offline interactive 3D HTML from saved run
-python sw\host\export_3d_ply.py --workdir build\testVid_full_v2
+```powershell
+# Step 1: Run PL RTL (Vivado xsim vslam_pl_top) + PS backend (~15-25 min)
+#         Add --skip-compile ONLY if RTL and --width/--height are unchanged.
+python sw\host\sim\run_full_system_video.py --video testVid2.mp4 --width 184 --height 104 --stride 10 --max-frames 80 --th-dist 64 --ratio 0.9 --min-disp 0.8 --workdir build\my_run --plot sw\host\results\my_run_result.png
 
-# 4. Render synced video + 3D map overlay comparison MP4 (caches poses_3d.npz)
-python sw\host\render_overlay_video.py --workdir build\testVid_full_v2
+# Step 2: Export CloudCompare .ply + offline interactive 3D HTML map (~2-3 min)
+python sw\host\sim\export_3d_ply.py --workdir build\my_run
+
+# Step 3: Render synced 3D-reprojection overlay comparison MP4 + preview PNG (~2-3 min first run, ~4 s cached)
+python sw\host\sim\render_overlay_video.py --workdir build\my_run
+
+# Step 4: Open HTML 3D map in browser & play comparison video
+Start-Process "build\my_run\vslam_3d_viewer.html"
+Start-Process "build\my_run\vslam_overlay_comparison.mp4"
+```
+
+### 3. Re-run Only HTML Map or Overlay Video on an Already-Simulated Folder (No `xsim`)
+Works on any saved workdir (e.g., `build\testVid_full_v2`, `build\testVid2_full`, `build\testVid_half_system`):
+```powershell
+# Rebuild interactive HTML 3D map only (<1 s if .ply already exists)
+python sw\host\sim\export_3d_ply.py --workdir build\testVid2_full --from-ply
+
+# Re-render overlay MP4 (~4 s using cached poses_3d.npz; add --video-step 1 for full 30 fps)
+python sw\host\sim\render_overlay_video.py --workdir build\testVid2_full
 ```

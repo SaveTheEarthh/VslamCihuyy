@@ -9,9 +9,11 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 from scipy.optimize import least_squares
 
-_COMMON_MODEL = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../common/model"))
-if _COMMON_MODEL not in sys.path:
-    sys.path.insert(0, _COMMON_MODEL)
+_SRC_DIR = os.path.dirname(os.path.abspath(__file__))
+_COMMON_MODEL = os.path.normpath(os.path.join(_SRC_DIR, "../../../common/model"))
+for _p in (_SRC_DIR, _COMMON_MODEL):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 from vslam_cfg import CFG
 from orb_records import FramePacket, pack_matcher_buffer_b, parse_frame_bin

@@ -13,8 +13,11 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.normpath(os.path.join(HERE, "../.."))
-sys.path.insert(0, HERE)
+HOST_DIR = os.path.normpath(os.path.join(HERE, ".."))
+DATA_DIR = os.path.join(HOST_DIR, "data")
+RESULTS_DIR = os.path.join(HOST_DIR, "results")
+ROOT = os.path.normpath(os.path.join(HERE, "../../.."))
+sys.path.insert(0, os.path.join(HOST_DIR, "src"))
 sys.path.insert(0, os.path.join(ROOT, "common/model"))
 sys.path.insert(0, os.path.join(ROOT, "hw/pyramid/model"))
 sys.path.insert(0, os.path.join(ROOT, "hw/frontend_top/model"))
@@ -246,7 +249,7 @@ def test_c_real_image_matching(rtl_bin_path: str) -> Tuple[np.ndarray, np.ndarra
     img1_pil = Image.fromarray(img0, mode="L").rotate(-6.0, resample=Image.Resampling.BILINEAR, translate=(8, -3))
     img1 = np.asarray(img1_pil, dtype=np.uint8)
 
-    bin1_path = os.path.join(HERE, "frame1_real_shift.bin")
+    bin1_path = os.path.join(DATA_DIR, "frame1_real_shift.bin")
     extract_golden_to_bin(img1, bin1_path, fast_thr=CFG.FAST_THR, frame_id=1)
 
     pkt0 = parse_frame_bin(rtl_bin_path)
@@ -293,8 +296,8 @@ def test_d_synthetic_3d_pose() -> dict:
     im0 = _render_synthetic_3d_view(W, H, K, np.eye(3), np.zeros(3))
     im1 = _render_synthetic_3d_view(W, H, K, R_gt, t_gt)
 
-    b0 = os.path.join(HERE, "syn3d_frame0.bin")
-    b1 = os.path.join(HERE, "syn3d_frame1.bin")
+    b0 = os.path.join(DATA_DIR, "syn3d_frame0.bin")
+    b1 = os.path.join(DATA_DIR, "syn3d_frame1.bin")
     extract_golden_to_bin(im0, b0, fast_thr=CFG.FAST_THR, frame_id=10)
     extract_golden_to_bin(im1, b1, fast_thr=CFG.FAST_THR, frame_id=11)
 
@@ -441,7 +444,7 @@ def test_f_ps_bufb_to_pl_matcher(rtl_bin_path: str) -> None:
     """Pack PS Buffer-B job stream (frame1 = train, RTL frame0 = query), mirror orb_match_top in Python,
     and export hex files for hw/frontend_top/tb/tb_ps_bufb_match.sv (RTL bit-exact bridge proof)."""
     pkt0 = parse_frame_bin(rtl_bin_path)
-    pkt1 = parse_frame_bin(os.path.join(HERE, "frame1_real_shift.bin"))
+    pkt1 = parse_frame_bin(os.path.join(DATA_DIR, "frame1_real_shift.bin"))
     kq, dq = distribute_oct_tree(pkt0.keypoints, pkt0.descriptors, CFG.SIM_IMG_W, CFG.SIM_IMG_H, CFG.BACKEND_MAX_FEATURES)
     kt, dt = distribute_oct_tree(pkt1.keypoints, pkt1.descriptors, CFG.SIM_IMG_W, CFG.SIM_IMG_H, CFG.BACKEND_MAX_FEATURES)
     kq = scale_to_level0(kq, CFG.PYR_SCALE_FACTOR)
@@ -625,7 +628,9 @@ def render_backend_visual(img0: np.ndarray, img1: np.ndarray, real_res: dict, sy
 
 
 def main() -> None:
-    rtl_bin = os.path.join(HERE, "frame0_rtl.bin")
+    os.makedirs(DATA_DIR, exist_ok=True)
+    os.makedirs(RESULTS_DIR, exist_ok=True)
+    rtl_bin = os.path.join(DATA_DIR, "frame0_rtl.bin")
     rtl_txt = os.path.join(ROOT, "hw/frontend_top/sim/hw_sys_features.txt")
 
     test_a_rtl_roundtrip(rtl_bin, rtl_txt)
@@ -635,7 +640,7 @@ def main() -> None:
     test_e_single_config_propagation(real_res)
     test_f_ps_bufb_to_pl_matcher(rtl_bin)
 
-    vis_path = os.path.join(HERE, "backend_visual.png")
+    vis_path = os.path.join(RESULTS_DIR, "backend_visual.png")
     render_backend_visual(img0, img1, real_res, syn_res, vis_path)
     print("BACKEND_TEST: PASS")
 

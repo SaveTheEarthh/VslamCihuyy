@@ -173,7 +173,7 @@ foreach ($t in $tests) {
 # Run PS backend verification (depends on frame0_rtl.bin produced by tb_record_writer)
 $prevEAP = $ErrorActionPreference
 $ErrorActionPreference = "Continue"
-$beOut = & python sw\host\test_backend.py 2>&1 | ForEach-Object { "$_" }
+$beOut = & python sw\host\test\test_backend.py 2>&1 | ForEach-Object { "$_" }
 $beCode = $LASTEXITCODE
 $ErrorActionPreference = $prevEAP
 $beText = $beOut | Out-String

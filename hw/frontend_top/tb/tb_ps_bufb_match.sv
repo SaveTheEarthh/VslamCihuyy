@@ -1,7 +1,7 @@
 // ============================================================================
 // tb_ps_bufb_match.sv
 // PS->PL Buffer-B bridge proof. Streams the DMA1 job built by the PS backend
-// (sw/host/orb_records.py pack_matcher_job_stream, written by test_backend.py
+// (sw/host/src/orb_records.py pack_matcher_job_stream, written by test_backend.py
 // Test F as ps_bufb_{cfg,stream,exp}.hex in hw/matcher/sim) into the REAL
 // orb_match_top and checks every 32-bit output word bit-exact against the
 // Python mirror of orb_match_core. 20% input bubbles, 20% output back-pressure.
@@ -146,7 +146,7 @@ module tb_ps_bufb_match;
         nm_exp  = int'(cfg_buf[4]);
         st_len  = LIM_LEN + 5 * n_train + 6 * n_query;
         if (n_train < 1 || n_query < 1 || n_train > MAX_TRAIN || n_query > MAX_QUERY) begin
-            $display("ERR: bad ps_bufb_cfg.hex (n_train=%0d n_query=%0d) - run sw/host/test_backend.py first", n_train, n_query);
+            $display("ERR: bad ps_bufb_cfg.hex (n_train=%0d n_query=%0d) - run sw/host/test/test_backend.py first", n_train, n_query);
             total_err++;
         end else begin
             $readmemh("ps_bufb_stream.hex", stream_buf, 0, st_len - 1);

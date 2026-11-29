@@ -11,8 +11,9 @@ import cv2
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.normpath(os.path.join(HERE, "../.."))
-sys.path.insert(0, HERE)
+HOST_DIR = os.path.normpath(os.path.join(HERE, ".."))
+ROOT = os.path.normpath(os.path.join(HERE, "../../.."))
+sys.path.insert(0, os.path.join(HOST_DIR, "src"))
 sys.path.insert(0, os.path.join(ROOT, "common/model"))
 
 from vslam_cfg import CFG
@@ -552,7 +553,8 @@ def main() -> None:
     step = max(1, int(args.video_step))
     out_fps = fps / float(step)
 
-    cw, ch = 1250, 800
+    is_landscape = rw > rh
+    cw, ch = (1280, 800) if is_landscape else (1250, 800)
     writer = cv2.VideoWriter(out_mp4, cv2.VideoWriter_fourcc(*"mp4v"), out_fps, (cw, ch))
     if not writer.isOpened():
         raise RuntimeError(f"Failed to open VideoWriter: {out_mp4}")
@@ -578,16 +580,26 @@ def main() -> None:
 
             p_idx = min(k0, len(kf_offsets) - 2)
             s0, s1 = int(kf_offsets[p_idx]), int(kf_offsets[p_idx + 1])
-            left = _render_left_video(bgr, vf, total_vf, k0, n_frames, vf / max(fps, 1e-6),
-                                      C_cur, R_cur, K, (rw, rh), cloud_xyz, cloud_birth,
-                                      kf_pts0[s0:s1], kf_pts1[s0:s1], frame_logs[min(k0 + 1, len(frame_logs) - 1)], 450, 800)
-            top_r = _render_3d_panel(k0, C_cur, R_cur, traj_cc, cloud_cc, cloud_bgr, cloud_birth, lc_pair, center, radius, 800, 520)
-            bot_r = _render_topdown_panel(k0, C_cur, R_cur, traj_cc, cloud_cc, cloud_birth, lc_pair, 800, 280)
-
+            flog = frame_logs[min(k0 + 1, len(frame_logs) - 1)]
             frame_out = np.zeros((ch, cw, 3), dtype=np.uint8)
-            frame_out[:, :450] = left
-            frame_out[:520, 450:] = top_r
-            frame_out[520:, 450:] = bot_r
+            if is_landscape:
+                vid_p = _render_left_video(bgr, vf, total_vf, k0, n_frames, vf / max(fps, 1e-6),
+                                           C_cur, R_cur, K, (rw, rh), cloud_xyz, cloud_birth,
+                                           kf_pts0[s0:s1], kf_pts1[s0:s1], flog, 640, 360)
+                td_p = _render_topdown_panel(k0, C_cur, R_cur, traj_cc, cloud_cc, cloud_birth, lc_pair, 640, 440)
+                m3_p = _render_3d_panel(k0, C_cur, R_cur, traj_cc, cloud_cc, cloud_bgr, cloud_birth, lc_pair, center, radius, 640, 800)
+                frame_out[:360, :640] = vid_p
+                frame_out[360:, :640] = td_p
+                frame_out[:, 640:] = m3_p
+            else:
+                left = _render_left_video(bgr, vf, total_vf, k0, n_frames, vf / max(fps, 1e-6),
+                                          C_cur, R_cur, K, (rw, rh), cloud_xyz, cloud_birth,
+                                          kf_pts0[s0:s1], kf_pts1[s0:s1], flog, 450, 800)
+                top_r = _render_3d_panel(k0, C_cur, R_cur, traj_cc, cloud_cc, cloud_bgr, cloud_birth, lc_pair, center, radius, 800, 520)
+                bot_r = _render_topdown_panel(k0, C_cur, R_cur, traj_cc, cloud_cc, cloud_birth, lc_pair, 800, 280)
+                frame_out[:, :450] = left
+                frame_out[:520, 450:] = top_r
+                frame_out[520:, 450:] = bot_r
             writer.write(frame_out)
             written += 1
 
@@ -600,7 +612,8 @@ def main() -> None:
     writer.release()
 
     # Save 2x2 verification contact sheet
-    tiles = [cv2.resize(preview_snaps.get(i, np.zeros((ch, cw, 3), dtype=np.uint8)), (625, 400), interpolation=cv2.INTER_AREA) for i in range(4)]
+    tw = cw // 2
+    tiles = [cv2.resize(preview_snaps.get(i, np.zeros((ch, cw, 3), dtype=np.uint8)), (tw, 400), interpolation=cv2.INTER_AREA) for i in range(4)]
     sheet = np.vstack([np.hstack([tiles[0], tiles[1]]), np.hstack([tiles[2], tiles[3]])])
     cv2.imwrite(out_prev, sheet)
 
