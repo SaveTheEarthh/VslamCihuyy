@@ -11,11 +11,18 @@ from typing import Dict, List, Tuple
 
 import numpy as np
 
-_COMMON_MODEL = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../common/model"))
-if _COMMON_MODEL not in sys.path:
-    sys.path.insert(0, _COMMON_MODEL)
+_SRC_DIR = os.path.dirname(os.path.abspath(__file__))
+_COMMON_MODEL = os.path.normpath(os.path.join(_SRC_DIR, "../../../common/model"))
+_C_ACCEL_DIR = os.path.normpath(os.path.join(_SRC_DIR, "../c_accel"))
+for _p in (_COMMON_MODEL, _C_ACCEL_DIR):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 from vslam_cfg import CFG
+try:
+    import ps_fast_accel as _ps_fast_accel
+except ImportError:
+    _ps_fast_accel = None
 
 HEADER_MAGIC = CFG.MAGIC_ORBK
 FMT_VERSION = CFG.FMT_VER
@@ -73,8 +80,29 @@ def parse_frame_bytes(
     data: bytes,
     source_label: str = "<buffer>",
     include_desc_hex: bool = True,
+    cull_max_features: int = 0,
 ) -> FramePacket:
     """Parse an in-memory Buffer-A byte buffer emitted by orb_record_writer.sv (DMA0 S2MM)."""
+    if (
+        cull_max_features > 0
+        and not include_desc_hex
+        and _ps_fast_accel is not None
+        and _ps_fast_accel.is_available()
+    ):
+        fast_res = _ps_fast_accel.parse_and_cull_buf_a_fast(
+            data,
+            int(cull_max_features),
+            float(CFG.PYR_SCALE_FACTOR),
+            source_label=source_label,
+        )
+        if fast_res is not None:
+            hdr_t, kps_fast, descs_fast = fast_res
+            return FramePacket(
+                header=FrameHeader(*hdr_t),
+                keypoints=kps_fast,
+                descriptors=descs_fast,
+            )
+
     mv = memoryview(data)
     if len(mv) < HEADER_SIZE:
         raise ValueError(f"{source_label}: buffer smaller than {HEADER_SIZE}-byte header ({len(mv)} B)")
@@ -399,6 +427,34 @@ def pack_matcher_job_stream(
 
     Output index of orb_match_top refers to the SORTED train order (sorted_train_indices maps back).
     """
+    if (
+        _ps_fast_accel is not None
+        and coord_int_bits == 11
+        and coord_frac_bits == 8
+        and int(CFG.MATCH_LIM_LEN) == 257
+        and _ps_fast_accel.is_available()
+    ):
+        fast_job = _ps_fast_accel.pack_matcher_job_stream_fast(
+            train_kps_l0,
+            train_descs,
+            query_kps_l0,
+            query_descs,
+            width,
+            height,
+            ratio,
+            win_r,
+            th_dist,
+            one_to_one,
+            check_orient,
+            use_window,
+            same_level_only,
+            grid_w,
+            grid_h,
+            int(CFG.PYR_LEVELS),
+        )
+        if fast_job is not None:
+            return fast_job
+
     buf_b = pack_matcher_buffer_b(
         train_kps_l0, train_descs, width, height, ratio, grid_w, grid_h, coord_int_bits, coord_frac_bits,
     )

@@ -26,6 +26,7 @@
 - [x] Uji live USB webcam (`/dev/video0`) langsung di KR260.
 - [x] **1.1 Fix `reseed_kf` & re-run `dummy.mp4` (`stride=2`, `246` frame) di KR260:** `227/245` poses (`92.7%`), `reseed=4`, `map_pts=26,467`, `10.19 FPS` (`98.13 ms/f`). Perbandingan 1:1 vs Python konvensional [`compareHasil/hasilNew.xlsx`](compareHasil/hasilNew.xlsx) lewat [`compareHasil/compare_xlsx_vs_kr260.py`](compareHasil/compare_xlsx_vs_kr260.py): **`152.0×` lebih cepat** pada 50 frame yang sama (`6.10 s` vs `927.13 s`) dengan kecocokan fitur mentah `99.93%` (`1119.9` vs `1120.7`) dan selisih rotasi median `0.401°`.
 - [x] **1.4 Uji akurasi resmi pada dataset native `640×480` TUM RGB-D (`rgbd_dataset_freiburg1_xyz`, `798` frame):** memakai [`sw/host/data/tum_fr1_calib.json`](sw/host/data/tum_fr1_calib.json), [`sw/host/src/eval_tum_ate.py`](sw/host/src/eval_tum_ate.py), dan [`sw/host/src/compare_tum.py`](sw/host/src/compare_tum.py) -> `794/797` `accepted` + `3` `low_disp` (**`100%` tracked, `0` lost / `0` reseed**), `796` matched GT poses, **Sim(3) ATE RMSE = `0.1512 m`** (`1.89%` dari path `8.011 m`), **RPE RMSE = `9.79 mm` / `0.721°`** (`0.499°` median), **`5.27 FPS`** (`189.91 ms/f`; PL Extract+parse `30.88 ms`, PS Prep `114.98 ms`, PL Match `2.71 ms`, PS Pose `17.73 ms`).
+- [x] **Akselerator C++17 `ctypes` untuk PYNQ (`sw/host/c_accel/`):** [`vslam_ps_fast.cpp`](sw/host/c_accel/vslam_ps_fast.cpp) + fallback otomatis di `sw/host/src/` terverifikasi bit-exact di ThinkPad (`PS_FAST_ACCEL_TEST: PASS`, `10.4×–16.1×` lebih cepat; siap build di KR260 lewat `make -C sw/host/c_accel all test`).
 
 ### Opsional Sisa Stage 1
 - [ ] **1.2 *(Opsional)* Re-run `dummy.mp4` dengan `stride=10 --fx 544 --fy 544`:** jika ingin benchmark 1:1 ketat melawan [`compareHasil/hasil2.xlsx`](compareHasil/hasil2.xlsx) (`50` frame).
@@ -39,6 +40,7 @@
 - [x] Driver C++17 (`FpgaVslamDriver` + `XrtDmaBuf`) PASS di silicon KR260 (`kr260_hw_smoke --devmem`): Extract `4.270 ms` (`234.2 FPS`), Match EuRoC `3.823 ms` (`261.6 FPS`, `310/310` bit-exact), `abortAll()` PASS.
 - [x] Uji polaritas deskriptor OpenCV / DBoW2 (`OPENCV_POLARITY_CHECK: PASS`, median jarak Hamming `23/256`).
 - [x] Paket APT prasyarat Pangolin / `ORB_SLAM3` sudah terpasang di KR260.
+- [x] Skrip & konfigurasi Stage 2 siap offline ([`sw/orbslam3/kr260_tum_fr1.yaml`](sw/orbslam3/kr260_tum_fr1.yaml), [`fpga_orbslam3_runtime.hpp`](sw/orbslam3/fpga_orbslam3_runtime.hpp), [`apply_fpga_hooks.py`](sw/orbslam3/kr260_deploy/apply_fpga_hooks.py), [`run_stage2_tum_bench.sh`](sw/orbslam3/kr260_deploy/run_stage2_tum_bench.sh); `test_cpp_driver` **`7/7` PASS**).
 
 ### Belum Dikerjakan
 - [ ] **2.1 Selesaikan build Pangolin v0.6 + `ORB_SLAM3` di KR260:**

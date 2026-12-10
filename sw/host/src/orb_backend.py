@@ -11,12 +11,17 @@ from scipy.optimize import least_squares
 
 _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
 _COMMON_MODEL = os.path.normpath(os.path.join(_SRC_DIR, "../../../common/model"))
-for _p in (_SRC_DIR, _COMMON_MODEL):
+_C_ACCEL_DIR = os.path.normpath(os.path.join(_SRC_DIR, "../c_accel"))
+for _p in (_SRC_DIR, _COMMON_MODEL, _C_ACCEL_DIR):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
 from vslam_cfg import CFG
 from orb_records import FramePacket, pack_matcher_buffer_b, parse_frame_bin
+try:
+    import ps_fast_accel as _ps_fast_accel
+except ImportError:
+    _ps_fast_accel = None
 
 _POPCOUNT_LUT = np.array([bin(i).count("1") for i in range(256)], dtype=np.uint8)
 
@@ -31,6 +36,11 @@ def distribute_oct_tree(
     """ORB-SLAM3 quadtree spatial distribution keeping highest-scoring corner per leaf."""
     if max_features <= 0 or len(keypoints) <= max_features:
         return list(keypoints), np.array(descriptors, copy=True)
+
+    if _ps_fast_accel is not None and _ps_fast_accel.is_available():
+        kept_idx = _ps_fast_accel.oct_tree_cull_indices(keypoints, width, height, max_features)
+        if kept_idx is not None:
+            return [dict(keypoints[i]) for i in kept_idx], descriptors[kept_idx]
 
     n_ini = max(1, round(width / max(1, height)))
     h_step = width / n_ini
@@ -118,6 +128,11 @@ def undistort_points(
     k1, k2, p1, p2, k3 = dc[:5]
     if k1 == 0.0 and k2 == 0.0 and p1 == 0.0 and p2 == 0.0 and k3 == 0.0:
         return np.asarray(pts, dtype=np.float64).copy()
+
+    if _ps_fast_accel is not None and len(pts) >= 64 and _ps_fast_accel.is_available():
+        out_fast = _ps_fast_accel.undistort_points_fast(pts, K, dist_coeffs, iters)
+        if out_fast is not None:
+            return out_fast
 
     fx, fy = K[0, 0], K[1, 1]
     cx, cy = K[0, 2], K[1, 2]

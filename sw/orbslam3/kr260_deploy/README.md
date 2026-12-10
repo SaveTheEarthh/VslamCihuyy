@@ -11,7 +11,23 @@ Copy-paste workflow to go from **no bitstream yet** → **CPU ORB-SLAM3 baseline
 cd ~/VslamCihuy
 bash sw/orbslam3/kr260_deploy/build_orbslam3_kr260.sh
 ```
-Use [../kr260_mono_orbslam3.yaml](../kr260_mono_orbslam3.yaml) (`ORBextractor.nLevels: 4`, `scaleFactor: 1.2`) so the CPU baseline matches the PL's 4-level pyramid.
+Use [../kr260_mono_orbslam3.yaml](../kr260_mono_orbslam3.yaml) (`ORBextractor.nLevels: 4`, `scaleFactor: 1.2`) so the CPU baseline matches the PL's 4-level pyramid, or [../kr260_tum_fr1.yaml](../kr260_tum_fr1.yaml) for TUM RGB-D `freiburg1_xyz`.
+
+### Optional Fast Stage-1 PYNQ C++ Accelerator (`sw/host/c_accel/`)
+Before or alongside Stage 2, build the zero-dependency `ctypes` accelerator so `run_kr260_vslam.py` / Jupyter runs Buffer-A parsing, OctTree culling, undistortion, and Buffer-B packing in native C++:
+```bash
+make -C sw/host/c_accel all test
+```
+
+### One-Command Stage 2 FPGA Hook Patch & CPU vs FPGA `ORB_SLAM3` Benchmark
+Once `build_orbslam3_kr260.sh` finishes on the KR260:
+```bash
+# Check / apply reversible hooks into ~/vslam_ws/ORB_SLAM3 (revert anytime with --revert)
+python3 sw/orbslam3/kr260_deploy/apply_fpga_hooks.py --check
+
+# Build ORB_SLAM3 + run VSLAM_USE_FPGA=0 (CPU) vs VSLAM_USE_FPGA=1 (FPGA) on TUM freiburg1_xyz
+JOBS=1 bash sw/orbslam3/kr260_deploy/run_stage2_tum_bench.sh
+```
 
 ---
 

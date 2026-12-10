@@ -32,7 +32,7 @@ $(BUILD_DIR)/orb_match_ref.o: ../../hw/matcher/model/orb_match_ref.c | $(BUILD_D
 $(BUILD_DIR)/orb_host.o: ../../hw/matcher/model/orb_host.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(BIN): gen-cfg $(CPP_SRCS) fpga_vslam_driver.hpp pl_interface_contract.hpp $(C_OBJS) | $(BUILD_DIR)
+$(BIN): gen-cfg $(CPP_SRCS) fpga_vslam_driver.hpp fpga_orbslam3_runtime.hpp pl_interface_contract.hpp $(C_OBJS) | $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $(CPP_SRCS) $(C_OBJS) -lm -ldl -o $@
 
 $(SMOKE_BIN): gen-cfg fpga_vslam_driver.cpp kr260_hw_smoke.cpp fpga_vslam_driver.hpp pl_interface_contract.hpp $(BUILD_DIR)/orb_host.o | $(BUILD_DIR)

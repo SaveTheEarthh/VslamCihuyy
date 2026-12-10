@@ -173,6 +173,7 @@ class VslamFpgaDriver(ABC):
         thr: int = int(CFG.FAST_THR),
         timeout_s: float = 2.0,
         include_desc_hex: bool = True,
+        cull_max_features: int = 0,
     ) -> Tuple[FramePacket, ExtractStats]:
         """Run one grayscale frame through DMA0 + `orb_extractor_ip` and return parsed Buffer A."""
 
@@ -326,6 +327,7 @@ class _RegisterVslamDriverBase(VslamFpgaDriver):
         thr: int = int(CFG.FAST_THR),
         timeout_s: float = 2.0,
         include_desc_hex: bool = True,
+        cull_max_features: int = 0,
     ) -> Tuple[FramePacket, ExtractStats]:
         arr = np.ascontiguousarray(img_u8, dtype=np.uint8)
         if arr.ndim != 2 or arr.shape != (self.img_h, self.img_w):
@@ -381,6 +383,7 @@ class _RegisterVslamDriverBase(VslamFpgaDriver):
             memoryview(self._buf_a[:rx_bytes]),
             source_label=f"dma0:frame{frame_id}",
             include_desc_hex=include_desc_hex,
+            cull_max_features=cull_max_features,
         )
         elapsed_ms = (time.perf_counter() - t_start) * 1e3
 
@@ -698,6 +701,7 @@ class MockVslamDriver(VslamFpgaDriver):
         thr: int = int(CFG.FAST_THR),
         timeout_s: float = 2.0,
         include_desc_hex: bool = True,
+        cull_max_features: int = 0,
     ) -> Tuple[FramePacket, ExtractStats]:
         del timeout_s
         arr = np.ascontiguousarray(img_u8, dtype=np.uint8)
@@ -758,7 +762,12 @@ class MockVslamDriver(VslamFpgaDriver):
             timestamp_ns=timestamp_ns,
             n_dropped=n_dropped,
         )
-        pkt = parse_frame_bytes(wire_blob, source_label=f"mock:frame{frame_id}", include_desc_hex=include_desc_hex)
+        pkt = parse_frame_bytes(
+            wire_blob,
+            source_label=f"mock:frame{frame_id}",
+            include_desc_hex=include_desc_hex,
+            cull_max_features=cull_max_features,
+        )
         elapsed_ms = (time.perf_counter() - t0) * 1e3
         stats = ExtractStats(
             elapsed_ms=elapsed_ms,

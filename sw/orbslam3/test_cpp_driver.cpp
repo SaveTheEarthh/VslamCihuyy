@@ -4,6 +4,7 @@
 // PS driver, Buffer-A/B codecs, OctTree culling, and EuRoC bit-exact parity.
 // ============================================================================
 
+#include "fpga_orbslam3_runtime.hpp"
 #include "fpga_vslam_driver.hpp"
 
 extern "C" {
@@ -474,6 +475,104 @@ void test5OctTree() {
               << " -> " << kept.size() << " keypoints)\n";
 }
 
+// ---- Test 6: ORB_SLAM3 Runtime Flags & Telemetry -------------------------
+void test6RuntimeFlagsAndTelemetry() {
+    unsetenv("VSLAM_USE_FPGA");
+    unsetenv("VSLAM_USE_FPGA_EXTRACT");
+    unsetenv("VSLAM_USE_FPGA_MATCH");
+    unsetenv("VSLAM_FPGA_STATS");
+
+    auto f0 = vslam_ps::FpgaRuntimeFlags::fromEnv();
+    assert(!f0.use_extract && !f0.use_match && !f0.log_stats);
+
+    setenv("VSLAM_USE_FPGA", "1", 1);
+    auto f1 = vslam_ps::FpgaRuntimeFlags::fromEnv();
+    assert(f1.use_extract && f1.use_match && f1.log_stats);
+
+    // Explicit per-stage override: extract=1, match=0
+    setenv("VSLAM_USE_FPGA_MATCH", "0", 1);
+    auto f2 = vslam_ps::FpgaRuntimeFlags::fromEnv();
+    assert(f2.use_extract && !f2.use_match && f2.log_stats);
+
+    unsetenv("VSLAM_USE_FPGA");
+    unsetenv("VSLAM_USE_FPGA_EXTRACT");
+    unsetenv("VSLAM_USE_FPGA_MATCH");
+    unsetenv("VSLAM_FPGA_STATS");
+
+    vslam_ps::FpgaTelemetry tel;
+    vslam_ps::ExtractStats est1{};
+    est1.elapsed_ms = 4.2;
+    tel.recordExtract(est1.elapsed_ms, 850, est1);
+
+    vslam_ps::ExtractStats est2{};
+    est2.elapsed_ms = 5.8;
+    est2.kp_ovf_mask = 0x1;
+    tel.recordExtract(est2.elapsed_ms, 900, est2);
+
+    tel.recordMatch(3.5, 210);
+    assert(tel.extractCalls() == 2u);
+    assert(tel.extractHwErrs() == 1u);
+    assert(tel.matchCalls() == 1u);
+    const std::string sum = tel.formatSummary();
+    assert(sum.find("extract_calls=2") != std::string::npos);
+    assert(sum.find("hw_errs=1") != std::string::npos);
+    assert(sum.find("match_calls=1") != std::string::npos);
+    assert(sum.find("total_init_matches=210") != std::string::npos);
+
+    std::cout << "[PASS] Test 6: ORB_SLAM3 runtime env flags & FpgaTelemetry verified\n";
+}
+
+// ---- Test 7: ORB_SLAM3 Bridge Invariants ----------------------------------
+void test7OrbSlam3BridgeInvariants() {
+    // Angle u16 <-> degrees round-trip within <= 360/65536 = 0.0055 deg
+    for (int deg = 0; deg < 360; deg += 15) {
+        const uint16_t u = vslam_ps::angleU16FromDeg(static_cast<float>(deg) + 0.37f);
+        const float back = vslam_ps::angleDegFromU16(u);
+        const float target = static_cast<float>(deg) + 0.37f;
+        float diff = std::abs(back - target);
+        if (diff > 180.0f) diff = 360.0f - diff;
+        assert(diff <= 0.006f);
+    }
+
+    // SearchForInitialization grid mapping + level-0 filtering parity
+    std::vector<vslam_ps::MatcherFeature> tr(3);
+    for (int i = 0; i < 3; ++i) {
+        tr[i].x = 50.0f + 40.0f * static_cast<float>(i);
+        tr[i].y = 100.0f;
+        tr[i].level = 0;
+        tr[i].valid = true;
+        tr[i].cell_x = static_cast<int32_t>(tr[i].x * (64.0f / 640.0f));
+        tr[i].cell_y = static_cast<int32_t>(tr[i].y * (48.0f / 480.0f));
+        tr[i].desc.fill(static_cast<uint8_t>(0x11 * (i + 1)));
+    }
+    tr[2].cell_x = -1;  // simulate out-of-grid keypoint
+
+    std::vector<vslam_ps::MatcherFeature> q(2);
+    q[0].x = 52.0f; q[0].y = 102.0f; q[0].level = 0; q[0].valid = true;
+    q[1].x = 90.0f; q[1].y = 100.0f; q[1].level = 0; q[1].valid = false;  // non-L0 skipped in init
+
+    vslam_ps::MatcherGridConfig gcfg;
+    gcfg.img_w = 640u;
+    gcfg.img_h = 480u;
+    gcfg.use_grid_ranges = true;
+    gcfg.require_in_grid = true;
+
+    const auto job = vslam_ps::packMatcherJob(tr, q, gcfg, 0.9f, 100.0f, 50u, true, true, true, true);
+    assert(job.n_train == 2u && job.n_query == 2u);
+    assert(job.sorted_train_indices.size() == 2u);
+    for (int32_t orig : job.sorted_train_indices) {
+        assert(orig == 0 || orig == 1);  // out-of-grid tr[2] is omitted
+    }
+    // Query 1 had valid=false -> bit 63 of query m1 == 0
+    const size_t q_base = vslam_cfg::MATCH_LIM_LEN + 2u * 5u;
+    const uint64_t q0_m1 = job.stream_u64[q_base + 5u];
+    const uint64_t q1_m1 = job.stream_u64[q_base + 6u + 5u];
+    assert((q0_m1 >> 63) == 1ULL);
+    assert((q1_m1 >> 63) == 0ULL);
+
+    std::cout << "[PASS] Test 7: ORB_SLAM3 bridge invariants (angle round-trip & init grid mask) verified\n";
+}
+
 }  // namespace
 
 int main() {
@@ -483,6 +582,8 @@ int main() {
         test3EurocBufferBParity();
         test4HardwareProtocol();
         test5OctTree();
+        test6RuntimeFlagsAndTelemetry();
+        test7OrbSlam3BridgeInvariants();
     } catch (const std::exception& e) {
         std::cerr << "EXCEPTION: " << e.what() << "\nCPP_DRIVER_TEST: FAIL\n";
         return 1;

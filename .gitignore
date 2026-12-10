@@ -53,3 +53,6 @@ local_assets/
 *.mp4
 *.pdf
 .PersonalNote.md
+
+# Compiled shared libraries
+*.so

@@ -288,7 +288,8 @@ def _prep_keypoints(
     max_features: int,
 ) -> Tuple[List[Dict], np.ndarray]:
     kps, descs = distribute_oct_tree(pkt.keypoints, pkt.descriptors, pkt.header.width, pkt.header.height, max_features)
-    kps = scale_to_level0(kps, float(CFG.PYR_SCALE_FACTOR))
+    if len(kps) > 0 and "x_l0" not in kps[0]:
+        kps = scale_to_level0(kps, float(CFG.PYR_SCALE_FACTOR))
     if dist_coeffs is not None and len(kps) > 0:
         pts_raw = np.array([[kp["x_l0"], kp["y_l0"]] for kp in kps], dtype=np.float64)
         pts_un = undistort_points(pts_raw, K, dist_coeffs, iters=int(CFG.UNDISTORT_ITERS))
@@ -367,7 +368,12 @@ def run_vslam_session(
 
             # 1. PL Feature Extraction (DMA0), skipping unused desc_hex strings
             pkt, ext_st = driver.extract_frame(
-                gray, frame_id=fidx, timestamp_ns=ts_ns, thr=fast_thr, include_desc_hex=False
+                gray,
+                frame_id=fidx,
+                timestamp_ns=ts_ns,
+                thr=fast_thr,
+                include_desc_hex=False,
+                cull_max_features=max_features,
             )
 
             # 2. PS Mid-Stage: OctTree + L0 scale + optional undistort
