@@ -19,8 +19,8 @@
 `timescale 1ns/1ps
 
 module orb_frontend_level #(
-    parameter IMG_W = 640,
-    parameter IMG_H = 480
+    parameter IMG_W = vslam_cfg_pkg::IMG_W,
+    parameter IMG_H = vslam_cfg_pkg::IMG_H
 )(
     input  wire         clk,
     input  wire         rst,
@@ -56,7 +56,12 @@ module orb_frontend_level #(
         .out_valid(fs_valid), .out_score(fs_score)
     );
 
-    orb_nms3x3 #(.MAP_W(IMG_W - 6), .MAP_H(IMG_H - 6), .X_OFF(3), .Y_OFF(3)) u_nms (
+    orb_nms3x3 #(
+        .MAP_W(IMG_W - 2*vslam_cfg_pkg::NMS_BORDER),
+        .MAP_H(IMG_H - 2*vslam_cfg_pkg::NMS_BORDER),
+        .X_OFF(vslam_cfg_pkg::NMS_BORDER),
+        .Y_OFF(vslam_cfg_pkg::NMS_BORDER)
+    ) u_nms (
         .clk(clk), .rst(rst),
         .in_valid(fs_valid), .in_score(fs_score),
         .out_valid(kp_valid), .out_kp(kp_data)

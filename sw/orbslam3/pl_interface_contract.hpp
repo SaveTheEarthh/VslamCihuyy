@@ -1,0 +1,128 @@
+// ============================================================================
+// pl_interface_contract.hpp
+// Single C++ header encoding the PS<->PL register & DMA ABI derived from:
+//   - impl/VSLAM/VSLAM.srcs/sources_1/bd/vslam_bd/vslam_bd.bd
+//   - hw/frontend_top/rtl/vslam_pl_top.sv
+//   - hw/frontend_top/rtl/orb_extractor_ip.sv
+//   - hw/matcher/rtl/orb_match_top.sv
+//   - common/rtl/vslam_cfg_pkg.sv (via vslam_cfg_gen.hpp)
+// ============================================================================
+#pragma once
+
+#include "vslam_cfg_gen.hpp"
+
+#include <cctype>
+#include <cstdint>
+#include <cstdlib>
+#include <string>
+
+namespace vslam_pl {
+
+// ---- Default Vivado Block Design Physical Base Addresses -------------------
+inline constexpr uint64_t DEFAULT_DMA0_BASE = 0xA0000000ULL;
+inline constexpr uint64_t DEFAULT_DMA1_BASE = 0xA0010000ULL;
+inline constexpr uint64_t DEFAULT_PL_BASE   = 0xA0020000ULL;
+inline constexpr uint64_t DDR_LOW_32B_LIMIT = 0x80000000ULL;  // 2 GB boundary for 32-bit DMA
+
+// ---- Extractor AXI4-Lite Register Offsets (orb_extractor_ip.sv @ +0x000) ---
+inline constexpr uint32_t EXT_REG_CTRL     = 0x000u;
+inline constexpr uint32_t EXT_REG_THR      = 0x004u;
+inline constexpr uint32_t EXT_REG_FRAME_ID = 0x008u;
+inline constexpr uint32_t EXT_REG_TS_LO    = 0x00Cu;
+inline constexpr uint32_t EXT_REG_TS_HI    = 0x010u;
+inline constexpr uint32_t EXT_REG_STATUS   = 0x014u;
+inline constexpr uint32_t EXT_REG_N_PIXELS = 0x018u;
+inline constexpr uint32_t EXT_REG_IMG_DIM  = 0x01Cu;
+inline constexpr uint32_t EXT_REG_ERR_STAT = 0x020u;
+
+inline constexpr uint32_t EXT_CTRL_START     = 1u << 0;
+inline constexpr uint32_t EXT_CTRL_ABORT     = 1u << 1;
+inline constexpr uint32_t EXT_STAT_BUSY      = 1u << 0;
+inline constexpr uint32_t EXT_STAT_DONE      = 1u << 1;
+inline constexpr uint32_t EXT_STAT_KP_OVF    = 1u << 2;
+inline constexpr uint32_t EXT_STAT_ARB_OVF   = 1u << 3;
+inline constexpr uint32_t EXT_STAT_TLAST_ERR = 1u << 4;
+
+// ---- Matcher AXI4-Lite Register Offsets (orb_match_top.sv @ +0x100) -------
+inline constexpr uint32_t MAT_REG_CTRL      = 0x100u;
+inline constexpr uint32_t MAT_REG_N_TRAIN   = 0x104u;
+inline constexpr uint32_t MAT_REG_N_QUERY   = 0x108u;
+inline constexpr uint32_t MAT_REG_TH_DIST   = 0x10Cu;
+inline constexpr uint32_t MAT_REG_FLAGS     = 0x110u;
+inline constexpr uint32_t MAT_REG_N_MATCHES = 0x114u;
+
+inline constexpr uint32_t MAT_CTRL_START     = 1u << 0;
+inline constexpr uint32_t MAT_CTRL_ABORT     = 1u << 1;
+inline constexpr uint32_t MAT_STAT_BUSY      = 1u << 0;
+inline constexpr uint32_t MAT_STAT_DONE      = 1u << 1;
+inline constexpr uint32_t MAT_STAT_CFG_CLAMP = 1u << 2;
+inline constexpr uint32_t MAT_FLAG_ONE2ONE   = 1u << 0;
+inline constexpr uint32_t MAT_FLAG_ORIENT    = 1u << 1;
+
+// ---- Xilinx AXI DMA v7.1 Simple Mode Register Offsets (PG021) --------------
+inline constexpr uint32_t DMA_MM2S_DMACR  = 0x00u;
+inline constexpr uint32_t DMA_MM2S_DMASR  = 0x04u;
+inline constexpr uint32_t DMA_MM2S_SA     = 0x18u;
+inline constexpr uint32_t DMA_MM2S_SA_MSB = 0x1Cu;
+inline constexpr uint32_t DMA_MM2S_LENGTH = 0x28u;
+
+inline constexpr uint32_t DMA_S2MM_DMACR  = 0x30u;
+inline constexpr uint32_t DMA_S2MM_DMASR  = 0x34u;
+inline constexpr uint32_t DMA_S2MM_DA     = 0x48u;
+inline constexpr uint32_t DMA_S2MM_DA_MSB = 0x4Cu;
+inline constexpr uint32_t DMA_S2MM_LENGTH = 0x58u;
+
+inline constexpr uint32_t DMA_CR_RUNSTOP  = 1u << 0;
+inline constexpr uint32_t DMA_CR_RESET    = 1u << 2;
+inline constexpr uint32_t DMA_SR_HALTED   = 1u << 0;
+inline constexpr uint32_t DMA_SR_IDLE     = 1u << 1;
+inline constexpr uint32_t DMA_SR_ERR_MASK = (1u << 4) | (1u << 5) | (1u << 6);
+inline constexpr uint32_t DMA_SR_IOC_IRQ  = 1u << 12;
+inline constexpr uint32_t DMA_SR_ERR_IRQ  = 1u << 14;
+
+// ---- Runtime Driver Configuration (overridable via env vars or CLI) --------
+struct FpgaDriverConfig {
+    std::string pl_uio          = "/dev/uio2";
+    std::string dma0_uio        = "/dev/uio0";
+    std::string dma1_uio        = "/dev/uio1";
+    std::string udmabuf_name    = "udmabuf0";
+    std::string cma_backend     = "auto";              // "auto" (udmabuf if present, else xrt), "xrt", "udmabuf"
+    size_t      cma_size_bytes  = 4u * 1024u * 1024u;  // 4 MiB default for XrtDmaBuf
+    uint32_t    xrt_device_idx  = 0u;
+    bool        use_devmem      = false;
+    uint64_t    pl_phys_addr    = DEFAULT_PL_BASE;
+    uint64_t    dma0_phys_addr  = DEFAULT_DMA0_BASE;
+    uint64_t    dma1_phys_addr  = DEFAULT_DMA1_BASE;
+    bool        addr_32bit_only = true;
+    uint32_t    timeout_ms      = 2000u;
+
+    static FpgaDriverConfig fromEnv() {
+        FpgaDriverConfig cfg;
+        auto parseBool = [](const char* v) -> bool {
+            std::string s(v);
+            for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            return (s == "1" || s == "true" || s == "yes" || s == "on");
+        };
+        if (const char* v = std::getenv("VSLAM_PL_UIO"))    { if (*v) cfg.pl_uio = v; }
+        if (const char* v = std::getenv("VSLAM_DMA0_UIO"))  { if (*v) cfg.dma0_uio = v; }
+        if (const char* v = std::getenv("VSLAM_DMA1_UIO"))  { if (*v) cfg.dma1_uio = v; }
+        if (const char* v = std::getenv("VSLAM_UDMABUF"))     { if (*v) cfg.udmabuf_name = v; }
+        if (const char* v = std::getenv("VSLAM_CMA_BACKEND")) {
+            if (*v) {
+                std::string s(v);
+                for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                cfg.cma_backend = s;
+            }
+        }
+        if (const char* v = std::getenv("VSLAM_CMA_BYTES"))   { if (*v) cfg.cma_size_bytes = static_cast<size_t>(std::stoull(v, nullptr, 0)); }
+        if (const char* v = std::getenv("VSLAM_XRT_DEV"))     { if (*v) cfg.xrt_device_idx = static_cast<uint32_t>(std::stoul(v, nullptr, 0)); }
+        if (const char* v = std::getenv("VSLAM_USE_DEVMEM"))  { if (*v) cfg.use_devmem = parseBool(v); }
+        if (const char* v = std::getenv("VSLAM_PL_PHYS"))   { if (*v) cfg.pl_phys_addr = std::stoull(v, nullptr, 0); }
+        if (const char* v = std::getenv("VSLAM_DMA0_PHYS")) { if (*v) cfg.dma0_phys_addr = std::stoull(v, nullptr, 0); }
+        if (const char* v = std::getenv("VSLAM_DMA1_PHYS")) { if (*v) cfg.dma1_phys_addr = std::stoull(v, nullptr, 0); }
+        if (const char* v = std::getenv("VSLAM_DMA_32BIT")) { if (*v) cfg.addr_32bit_only = parseBool(v); }
+        return cfg;
+    }
+};
+
+}  // namespace vslam_pl

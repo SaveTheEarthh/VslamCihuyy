@@ -24,8 +24,8 @@
 `timescale 1ns/1ps
 
 module orb_window7 #(
-    parameter IMG_W = 640,
-    parameter IMG_H = 480
+    parameter IMG_W = vslam_cfg_pkg::IMG_W,
+    parameter IMG_H = vslam_cfg_pkg::IMG_H
 )(
     input  wire         clk,
     input  wire         rst,

@@ -1,0 +1,55 @@
+%YAML:1.0
+
+#--------------------------------------------------------------------------------------------
+# ORB-SLAM3 Monocular Configuration for Kria KR260 FPGA Accelerator
+# IMPORTANT:
+#   1. Replace Camera1.fx/fy/cx/cy and k1/k2/p1/p2 with your actual camera calibration.
+#   2. Camera1.width/height MUST match PL IMG_DIM (common/rtl/vslam_cfg_pkg.sv: 640x480).
+#   3. ORBextractor.nLevels MUST stay 4 to match PL PYR_LEVELS=4!
+#--------------------------------------------------------------------------------------------
+File.version: "1.0"
+
+Camera.type: "PinHole"
+
+# Placeholder intrinsics for 640x480 USB UVC camera — calibrate with OpenCV/Kalibr!
+Camera1.fx: 550.0
+Camera1.fy: 550.0
+Camera1.cx: 320.0
+Camera1.cy: 240.0
+
+Camera1.k1: 0.0
+Camera1.k2: 0.0
+Camera1.p1: 0.0
+Camera1.p2: 0.0
+
+Camera.width: 640
+Camera.height: 480
+Camera.newWidth: 640
+Camera.newHeight: 480
+Camera.fps: 30
+Camera.RGB: 0
+
+#--------------------------------------------------------------------------------------------
+# ORB Parameters (Locked to PL Hardware Capabilities)
+#--------------------------------------------------------------------------------------------
+ORBextractor.nFeatures: 1000
+ORBextractor.scaleFactor: 1.2
+ORBextractor.nLevels: 4
+
+# Note: PL currently synthesizes a single FAST threshold (vslam_cfg_pkg::FAST_THR = 20).
+ORBextractor.iniThFAST: 20
+ORBextractor.minThFAST: 20
+
+#--------------------------------------------------------------------------------------------
+# Viewer Parameters (disable Pangolin window if running headless on KR260 via SSH)
+#--------------------------------------------------------------------------------------------
+Viewer.KeyFrameSize: 0.05
+Viewer.KeyFrameLineWidth: 1.0
+Viewer.GraphLineWidth: 0.9
+Viewer.PointSize: 2.0
+Viewer.CameraSize: 0.08
+Viewer.CameraLineWidth: 3.0
+Viewer.ViewpointX: 0.0
+Viewer.ViewpointY: -0.7
+Viewer.ViewpointZ: -1.8
+Viewer.ViewpointF: 500.0

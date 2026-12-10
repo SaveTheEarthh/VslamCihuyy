@@ -13,11 +13,11 @@
 `timescale 1ns/1ps
 
 module orb_pyramid_top #(
-    parameter S_DATA_W   = 32,
-    parameter FIFO_DEPTH = 1024,
-    parameter IMG_W      = 640,
-    parameter IMG_H      = 480,
-    parameter ROUND      = 1
+    parameter S_DATA_W   = vslam_cfg_pkg::AXIS_PIX_W,
+    parameter FIFO_DEPTH = vslam_cfg_pkg::IN_FIFO_DEPTH,
+    parameter IMG_W      = vslam_cfg_pkg::IMG_W,
+    parameter IMG_H      = vslam_cfg_pkg::IMG_H,
+    parameter ROUND      = vslam_cfg_pkg::PYR_ROUND
 )(
     input  wire                 clk,
     input  wire                 rst,

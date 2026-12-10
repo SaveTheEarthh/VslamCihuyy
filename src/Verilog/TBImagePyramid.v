@@ -6,9 +6,15 @@
 
 module TBImagePyramid;
 
+<<<<<<< Updated upstream:src/Verilog/TBImagePyramid.v
     parameter IMG_W   = 640;   // Make sure this matches your test image width
     parameter IMG_H   = 480;   // Make sure this matches your test image height
     parameter ROUND   = 1;     // 1 = golden --rounding round, 0 = floor
+=======
+    parameter IMG_W   = vslam_cfg_pkg::UNIT_TB_IMG_W;   // Make sure this matches your test image width
+    parameter IMG_H   = vslam_cfg_pkg::UNIT_TB_IMG_H;   // Make sure this matches your test image height
+    parameter ROUND   = vslam_cfg_pkg::PYR_ROUND;       // 1 = golden --rounding round, 0 = floor
+>>>>>>> Stashed changes:hw/pyramid/tb/tb_image_pyramid.sv
     parameter GAPS    = 0;
     parameter NFRAMES = 1;     // Testing 1 frame is usually enough for a full image
 
