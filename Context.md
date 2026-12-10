@@ -2,7 +2,7 @@
 
 > **Document Role:** Compact, high-signal technical context for any AI agent or LLM working in `/home/timothy/Documents/VslamCihuyy`.
 > **Snapshot Date:** 2026-12-10
-> **Workspace Status:** Directory cleanup & consolidation from `VslamCihuyy-Raegrand/` + 4 `origin/dev/feature-matching` files is **complete** on `integ/pl-unify`. See [`Plan.md`](Plan.md) for the next-stage roadmap to build the KV260 bitstream, bring up hardware drivers, and run full FPGA ORB-SLAM3.
+> **Workspace Status:** Branch `timothy-snapshot` holds the restored `origin/Raegrand` RTL/model baseline (`common/`, `hw/`, `docs/`), **completed Stage 1 PYNQ VSLAM verification on real AMD/Xilinx Kria KR260 silicon (`vslam.bit` `640×480` @ `200 MHz`)**, and pre-verified Stage 2 C++17 native PL drivers (`sw/orbslam3/`). See [`Plan.md`](Plan.md) for Stage 2 (`ORB_SLAM3` C++) & Stage 3 deliverables, and [`todolist.md`](todolist.md) for user checkpoints.
 
 ---
 
@@ -113,13 +113,23 @@ python3 common/model/vslam_cfg.py --check   # Expect: VSLAM_CFG_SYNC: PASS
 - **Standalone Matcher Post-Route OOC (`orb_match_top` @ `300 MHz`, K26):**
   - `11,508` LUTs (`9.8%`), `4,759` FFs (`2.0%`), `10.5` BRAM36 (`7.3%`), `40` URAM (`62.5%`), `0` DSP, `WNS = +0.047 ns`; `1,883/1,883` bit-exact vs ORB-SLAM3 across 5 EuRoC `MH_01` pairs (`0.89 ms` vs `5.0–6.5 ms` CPU).
 
-### 5.2 NOT Yet Verified / Open Risks
-1. **Full-chip Vivado P&R (`opt/place/route`), routed timing, and bitstream generation** for `vslam_bd` (`vslam_pl_top` + Zynq US+ PS8 + 2× AXI DMA + SmartConnect) — URAM is already at `78.13%` (`50/64`), so routing congestion & post-route WNS are `UNKNOWN`.
-2. **On-board Kria KV260 hardware execution** (Linux/PYNQ/bare-metal DMA driver, DDR4 bandwidth, real-time FPS).
-3. **Full `640×480` end-to-end extractor + matcher co-sim** (full-system sims ran at `144×108` and `104×84`; video sims ran at `184×104` / `104×184`).
-4. **Undecided system specs:** Physical camera/sensor interface, target FPS, final PL clock frequency (`200 MHz` is provisional), dataset benchmark target (`data/frames/` still empty).
-5. **Intentionally excluded algorithmic features:** 8 pyramid levels (`L0..L7`), FAST retry threshold (`thr=7`), and Harris corner score (excluded to fit K26 LUT/BRAM without time-multiplexing).
-6. **PS backend pose estimator:** Uses 8-pt rank-2 + cheirality LO-RANSAC (future upgrade: 5-pt Essential + H/F model selection, or full C++ ORB-SLAM3 hookup via `sw/orbslam3/`).
+### 5.2 Verified Kria KR260 Silicon Results (`vslam.bit`, `200 MHz`, `640×480`)
+- **PS Components Added & Tested:**
+  - Python PYNQ (`sw/host/`): `src/vslam_fpga_driver.py` (`PynqVslamDriver`, `UioDevmemVslamDriver`, `MockVslamDriver`), `src/run_kr260_vslam.py` (`--pose-mode cv2`, `reseed_kf` recovery, TUM integer timestamps, `.ply`/`.mp4` export), `src/calibrate_camera.py`, `src/eval_tum_ate.py`, `src/compare_tum.py`, `data/tum_fr1_calib.json`, `notebooks/{kr260_vslam_demo.ipynb,kr260_live_camera.ipynb}`, and `compareHasil/compare_xlsx_vs_kr260.py`.
+  - C++17 Native (`sw/orbslam3/`): `fpga_vslam_driver.{hpp,cpp}` (`XrtDmaBuf` via `dlopen("libxrt_core.so.2")` + ARM64 `dsb sy` barriers + `u-dma-buf` fallback), `gen_cfg_header.py`, `kr260_hw_smoke.cpp`, `orbslam3_bridge.hpp`, `check_opencv_polarity.py`, `kr260_deploy/`, and `ros2_vslam_node/`.
+- **Hardware Silicon Measurements (KR260 `ubuntu@kria`):**
+  - `SILICON_DMA0_DMA1_CHECK: PASS`: Raw DMA0 Extract (`640×480`, 7,726 kps) **`1.875 ms` median (`533.4 FPS`)**, `0` overflows / `tlast_err=False`; DMA1 Matcher bit-exact `69/69` (`1.910 ms`) and `265/265` (`2.845 ms`).
+  - `PS_DRIVER_TEST: PASS` (`5/5` on silicon with `PynqVslamDriver`): `7,952/7,952` bit-exact features; closed-loop `~195–197 ms/frame`.
+  - **Stage 1 End-to-End Video (`dummy.mp4`, `stride=2`, `246` frames):** `227/245` (`92.7%`) poses recovered, `reseed=4`, `26,467` map points, `10.19 FPS` (`98.13 ms/f`). 1:1 vs conventional Python (`compareHasil/hasilNew.xlsx`, first 50 frames): **`152.0×` faster** (`6.10 s` vs `927.13 s`), `99.93%` raw feature agreement, `0.401°` median rotation diff.
+  - **Stage 1 Official Benchmark (TUM RGB-D `freiburg1_xyz`, `640×480`, `798` frames):** `794/797` `accepted` + `3` `low_disp` (`0` lost, `0` reseed), `796` matched GT poses, **Sim(3) ATE RMSE = `0.1512 m` (`1.89%` of `8.011 m`)**, **RPE = `9.79 mm` / `0.721°` RMSE (`0.499°` median)**, **`5.27 FPS`** (`189.91 ms/f`; PL Extract+parse `30.88 ms`, PS Prep `114.98 ms`, PL Match `2.71 ms`, PS Pose `17.73 ms`). Also tested live USB UVC camera (`/dev/video0`) in `kr260_live_camera.ipynb`.
+  - **Stage 2 C++17 Pre-Check (`kr260_hw_smoke --devmem`, `XrtDmaBuf` CMA `0x37a00000`):** Full C++ DMA0+parse **`4.270 ms` (`234.2 FPS`)**, DMA1 EuRoC `mh01_300_1` **`3.823 ms` (`261.6 FPS`, `310/310` bit-exact)**, `abortAll()` PASS; `OPENCV_POLARITY_CHECK: PASS` (`23/256` median Hamming for `ORBvoc.txt`).
+
+### 5.3 NOT Yet Verified / Open Risks
+1. **Stage 2 Full C++ `ORB_SLAM3` & ROS 2 integration:** Pangolin v0.6 build (`JOBS=1` for `3.8 GiB` RAM / `0B` swap) and hooking `fpgaExtractToOrbSlam3()` / `fpgaMatchSearchForInit()` into `ORB_SLAM3` (adding Local BA + Loop Closing to cut monocular `freiburg1_xyz` scale drift and remove the `115 ms` Python `PS_prep` bottleneck) remain next.
+2. **Post-route Vivado timing, utilization, and power reports for `vslam.bit`:** `vslam.bit` runs at `200 MHz` on KR260 silicon, but formal routed `.rpt` files and `impl/scripts/recreate_bd.tcl` are still pending from the PL teammate.
+3. **32-bit DMA (`DDR_LOW` `< 2 GB`) guard:** Both DMAs use `c_addr_width=32`; `PynqVslamDriver` and `FpgaVslamDriver` enforce `< 0x8000_0000` CMA addresses (`0x37a00000` verified under XRT).
+4. **Intentionally excluded algorithmic features:** 4 pyramid levels (`L0..L3`) instead of `ORB_SLAM3` default 8 levels, single `FAST_THR=20` retry-free detector, and no Harris corner score (to fit K26 LUT/BRAM/URAM).
+5. **USB webcam chessboard calibration:** `calibrate_camera.py` is implemented and tested, while capturing a specific USB camera's `usb_cam_640x480.json` on KR260 remains optional.
 
 ---
 

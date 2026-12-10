@@ -22,6 +22,7 @@ import glob
 import json
 import math
 import os
+import re
 import sys
 import time
 from typing import Callable, Dict, Iterator, List, Optional, Tuple
@@ -80,16 +81,32 @@ def _rot_to_quat_xyzw(R: np.ndarray) -> Tuple[float, float, float, float]:
     return qx, qy, qz, qw
 
 
+def _parse_frame_timestamp_ns(path: str, raw_idx: int) -> int:
+    """Parse TUM filename timestamp `<sec>.<frac>.png` to integer ns, or fallback."""
+    stem = os.path.splitext(os.path.basename(path))[0]
+    m = re.fullmatch(r"(\d+)\.(\d+)", stem)
+    if m:
+        sec = int(m.group(1))
+        frac = (m.group(2) + "000000000")[:9]
+        return sec * 1_000_000_000 + int(frac)
+    return int(raw_idx * 50_000_000)
+
+
 def _write_tum_trajectory(path: str, records: List[Dict]) -> None:
     """Write TUM-format trajectory (`timestamp_s tx ty tz qx qy qz qw`)."""
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     with open(path, "w", encoding="utf-8") as fh:
         fh.write("# timestamp_s tx ty tz qx qy qz qw\n")
         for r in records:
-            ts = float(r["timestamp_ns"]) * 1e-9
+            ts_ns = int(r["timestamp_ns"])
+            sec, rem_ns = divmod(ts_ns, 1_000_000_000)
+            usec = (rem_ns + 500) // 1000
+            if usec >= 1_000_000:
+                sec += 1
+                usec -= 1_000_000
             tx, ty, tz = r["t_wc"]
             qx, qy, qz, qw = _rot_to_quat_xyzw(np.asarray(r["R_wc"], dtype=np.float64))
-            fh.write(f"{ts:.6f} {tx:.6f} {ty:.6f} {tz:.6f} {qx:.6f} {qy:.6f} {qz:.6f} {qw:.6f}\n")
+            fh.write(f"{sec}.{usec:06d} {tx:.6f} {ty:.6f} {tz:.6f} {qx:.6f} {qy:.6f} {qz:.6f} {qw:.6f}\n")
 
 
 def _write_ply_xyzrgb(path: str, xyz: np.ndarray, rgb: np.ndarray, raw_cv_axes: bool = False) -> None:
@@ -228,7 +245,7 @@ def _iter_frames(
                 continue
             bgr = _resize_frame(bgr, width, height, mode=resize_mode)
             gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-            ts = int(raw_idx * 50_000_000)
+            ts = _parse_frame_timestamp_ns(paths[raw_idx], raw_idx)
             yield (emitted, ts, gray, bgr) if with_bgr else (emitted, ts, gray)
             emitted += 1
         return
@@ -301,6 +318,8 @@ def run_vslam_session(
     video_fps: float = 20.0,
     on_frame: Optional[Callable[[np.ndarray, Dict], Optional[bool]]] = None,
     verbose: bool = True,
+    reseed_after: int = 2,
+    reseed_min_kps: int = 30,
 ) -> Dict:
     """Run closed-loop monocular visual odometry over `frames_iter` using `driver`."""
     if pose_mode not in ("cv2", "scipy"):
@@ -314,6 +333,8 @@ def run_vslam_session(
     prev_kps: Optional[List[Dict]] = None
     prev_descs: Optional[np.ndarray] = None
     prev_kp3d_world: Dict[int, np.ndarray] = {}
+    lost_streak = 0
+    status_counts: Dict[str, int] = {}
 
     records: List[Dict] = []
     traj_xz: List[Tuple[float, float]] = []
@@ -362,8 +383,14 @@ def run_vslam_session(
             med_disp = 0.0
             pose_ok = False
             inlier_pairs: List[Tuple[int, int]] = []
+            ref_kps_for_draw = prev_kps
 
-            if prev_kps is not None and prev_descs is not None and len(prev_kps) >= 8 and len(kps) >= 8:
+            if prev_kps is None or prev_descs is None:
+                status = "init_kf" if len(kps) >= 8 else "low_kps"
+            elif len(kps) < 8:
+                status = "low_matches"
+                lost_streak += 1
+            else:
                 # 3. PS Buffer-B Pack + PL Descriptor Matching (DMA1)
                 t_pack0 = time.perf_counter()
                 job = pack_matcher_job_stream(
@@ -383,11 +410,16 @@ def run_vslam_session(
 
                 pairs = [(qi, ti) for qi, (ti, _d) in enumerate(matches) if ti >= 0]
                 n_matches = len(pairs)
-                if n_matches >= min_matches:
+                if n_matches < min_matches:
+                    status = "low_matches"
+                    lost_streak += 1
+                else:
                     pts0 = np.array([[prev_kps[qi]["x_l0"], prev_kps[qi]["y_l0"]] for qi, _ in pairs], dtype=np.float64)
                     pts1 = np.array([[kps[ti]["x_l0"], kps[ti]["y_l0"]] for _, ti in pairs], dtype=np.float64)
                     med_disp = float(np.median(np.linalg.norm(pts1 - pts0, axis=1)))
-                    if med_disp >= min_disp_px:
+                    if med_disp < min_disp_px:
+                        status = "low_disp"
+                    else:
                         t_pose0 = time.perf_counter()
                         try:
                             if pose_mode == "cv2":
@@ -448,7 +480,24 @@ def run_vslam_session(
                                 pose_ok = True
                         except (ValueError, RuntimeError):
                             pose_ms = (time.perf_counter() - t_pose0) * 1e3
+                        if pose_ok:
+                            status = "accepted"
+                            lost_streak = 0
+                        else:
+                            status = "rejected"
+                            lost_streak += 1
 
+            if pose_ok:
+                prev_kps, prev_descs = kps, descs
+            elif prev_kps is None and len(kps) >= 8:
+                prev_kps, prev_descs = kps, descs
+            elif reseed_after > 0 and lost_streak >= reseed_after and len(kps) >= reseed_min_kps:
+                status = "reseed_kf"
+                prev_kps, prev_descs = kps, descs
+                prev_kp3d_world = {}
+                lost_streak = 0
+
+            status_counts[status] = status_counts.get(status, 0) + 1
             total_ms = (time.perf_counter() - t_frame0) * 1e3
             traj_xz.append((float(t_wc[0]), float(t_wc[2])))
             records.append({
@@ -461,6 +510,7 @@ def run_vslam_session(
                 "med_disp_px": med_disp,
                 "med_reproj_px": None if np.isnan(med_reproj) else med_reproj,
                 "pose_ok": pose_ok,
+                "status": status,
                 "t_wc": t_wc.tolist(),
                 "R_wc": R_wc.tolist(),
                 "extract_ms": round(ext_st.elapsed_ms, 3),
@@ -476,27 +526,25 @@ def run_vslam_session(
                 },
             })
 
+            pose_tag = "OK" if pose_ok else ("RS" if status == "reseed_kf" else "--")
             should_continue = True
             if (writer is not None or on_frame is not None) and bgr is not None:
                 fps_inst = 1000.0 / total_ms if total_ms > 0.0 else 0.0
                 hud = (
                     f"f={fidx:04d} kps={len(kps)} mat={n_matches} inl={n_inliers} "
-                    f"{'OK' if pose_ok else '--'} {total_ms:.1f}ms ({fps_inst:.1f} FPS)"
+                    f"{pose_tag} {total_ms:.1f}ms ({fps_inst:.1f} FPS)"
                 )
-                panel_frame = _render_overlay_frame(bgr, kps, prev_kps, inlier_pairs, traj_xz, hud)
+                panel_frame = _render_overlay_frame(bgr, kps, ref_kps_for_draw, inlier_pairs, traj_xz, hud)
                 if writer is not None:
                     writer.write(panel_frame)
                 if on_frame is not None:
                     if on_frame(panel_frame, records[-1]) is False:
                         should_continue = False
 
-            if pose_ok or prev_kps is None:
-                prev_kps, prev_descs = kps, descs
-
             if verbose:
                 print(
                     f"[f={fidx:04d}] raw={ext_st.n_records:4d} kept={len(kps):3d} "
-                    f"match={n_matches:3d} inl={n_inliers:3d} pose={'OK' if pose_ok else '--'} | "
+                    f"match={n_matches:3d} inl={n_inliers:3d} pose={pose_tag} | "
                     f"ext={ext_st.elapsed_ms:6.2f}ms prep={ps_prep_ms:5.2f}ms "
                     f"mat={match_ms:6.2f}ms pose={pose_ms:5.2f}ms tot={total_ms:6.2f}ms"
                 )
@@ -528,6 +576,8 @@ def run_vslam_session(
         "pose_mode": pose_mode,
         "frames_processed": len(records),
         "poses_recovered": sum(1 for r in records if r["pose_ok"]),
+        "reseed_count": status_counts.get("reseed_kf", 0),
+        "status_counts": status_counts,
         "map_points": total_map_pts,
         "avg_total_ms": round(avg_tot, 3),
         "avg_fps": round(1000.0 / avg_tot, 2) if avg_tot > 0 else 0.0,
@@ -583,6 +633,8 @@ def main() -> int:
     ap.add_argument("--th-dist", type=int, default=int(CFG.MATCH_TH_DIST))
     ap.add_argument("--ratio", type=float, default=float(CFG.MATCH_INIT_RATIO))
     ap.add_argument("--min-disp", type=float, default=0.8)
+    ap.add_argument("--reseed-after", type=int, default=2, help="Consecutive lost frames before keyframe reseed (<=0 disables)")
+    ap.add_argument("--reseed-min-kps", type=int, default=30, help="Min kept keypoints required to reseed keyframe")
     ap.add_argument("--max-features", type=int, default=int(CFG.BACKEND_MAX_FEATURES))
     ap.add_argument("--out-json", default=None, help="Optional output JSON trajectory/timing report")
     ap.add_argument("--out-traj", default=None, help="Optional output TUM trajectory .txt")
@@ -635,11 +687,14 @@ def main() -> int:
             out_traj=args.out_traj,
             raw_cv_axes=args.raw_cv_axes,
             video_fps=args.video_fps,
+            reseed_after=args.reseed_after,
+            reseed_min_kps=args.reseed_min_kps,
         )
 
     print(
         f"[DONE] frames={summary['frames_processed']} poses={summary['poses_recovered']} "
-        f"map_pts={summary['map_points']} avg={summary['avg_total_ms']:.2f} ms ({summary['avg_fps']:.2f} FPS)"
+        f"reseed={summary['reseed_count']} map_pts={summary['map_points']} "
+        f"avg={summary['avg_total_ms']:.2f} ms ({summary['avg_fps']:.2f} FPS)"
     )
     if args.out_json:
         os.makedirs(os.path.dirname(os.path.abspath(args.out_json)), exist_ok=True)

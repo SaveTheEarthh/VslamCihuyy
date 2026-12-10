@@ -1,6 +1,6 @@
 # Integration Map
 
-> **Last updated:** 2026-11-26 — Verified **Frontend Optimization & Robustness Fixes (#1–#6)** pre-fix & post-fix (`tb_frontend_fixes`, `tb_sec2_bugs`, full RTL + PS regression) and ran **Vivado 2026.1 Kria K26 (`xck26-sfvc784-2LV-c`) OOC synthesis** (`vslam_pl_top` + per-module baselines). Previously completed **#10**, **#13**, and **#15**.
+> **Last updated:** 2026-12-10 — Restored full `origin/Raegrand` RTL/model baseline on `timothy-snapshot`; Stage 1 PYNQ (`sw/host/`) verified end-to-end on real AMD/Xilinx Kria KR260 silicon (`vslam.bit` `640×480` @ `200 MHz`, `dummy.mp4` `reseed_kf`, live USB webcam, and TUM RGB-D `freiburg1_xyz` Sim(3) ATE), and Stage 2 C++17 `XrtDmaBuf` smoke test (`kr260_hw_smoke`) verified on silicon. Previously verified **Frontend Optimization & Robustness Fixes (#1–#6)** and **Vivado 2026.1 Kria K26 OOC synthesis**.
 
 ## 1. Repository layout
 
@@ -14,7 +14,8 @@
 | `hw/orientation/` | **Implemented** | `rtl/`: 9 modules + `orient_tan_table.svh` (`orient_core`/`orient_top` export `lb_col_*`; `kp_fifo` infers BRAM FWFT for `AW>=8`); `tb/`: `tb_orient.sv`, `tb_patch.sv`; `model/`: `orientation_only.py` |
 | `hw/rbrief/` | **Implemented** | `rtl/`: `trig_decoder.sv`, `rbrief.sv`, `rbrief_fast.sv`, `rbrief_top.sv`, `rbrief_lut.svh`; `tb/`: `tb_trig_decoder.sv`, `tb_rbrief.sv`, `tb_rbrief_top.sv`; `model/`: `rbrief_python.py` (OpenCV `bit_pattern_31_`, `pix_a < pix_b`, `rbrief_lut.svh` generator), `trig_decoder.py` |
 | `hw/frontend_top/` | **Implemented** | `rtl/`: `orb_frontend_level.sv`, `orb_extractor_level.sv`, `orb_frontend_top.sv`, `orb_record_writer.sv`, `orb_extractor_ip.sv`, `vslam_pl_top.sv`; `tb/`: `tb_frontend.sv`, `tb_system_top.sv`, `tb_record_writer.sv`, `tb_vslam_pl_top.sv`, `tb_sec2_bugs.sv`, `tb_frontend_fixes.sv`, `tb_ps_bufb_match.sv`; `model/`: `orb_frontend_golden.py`, `orb_system_golden.py`, `vslam_pl_golden.py` |
-| `sw/host/` | **Implemented** | `src/`: `orb_records.py` (Buffer-A & Q11.8 Buffer-B DMA1 codec), `orb_backend.py` (OctTree, scaling, undistort, matcher, cheirality LO-RANSAC pose + BA); `sim/`: video/3D/overlay runners; `test/test_backend.py` |
+| `sw/host/` | **Verified (KR260)** | `src/`: `orb_records.py`, `orb_backend.py`, `vslam_fpga_driver.py` (`PynqVslamDriver`, `UioDevmemVslamDriver`, `MockVslamDriver`), `run_kr260_vslam.py` (`--pose-mode cv2`, `reseed_kf`), `calibrate_camera.py`, `eval_tum_ate.py`, `compare_tum.py`; `notebooks/`: Jupyter demos; `test/`: `test_backend.py` (`6/6`), `test_ps_driver.py` (`5/5` on KR260) |
+| `sw/orbslam3/` | **Driver Verified** | Native C++17 PL driver (`fpga_vslam_driver.{hpp,cpp}` with `XrtDmaBuf` + `u-dma-buf`), `kr260_hw_smoke.cpp` (`4.270 ms` extract, `3.823 ms` EuRoC `310/310` bit-exact), `orbslam3_bridge.hpp`, `check_opencv_polarity.py`, `kr260_deploy/`, `ros2_vslam_node/` |
 | `hw/matcher/` | **Implemented** | `rtl/`: `orb_match_pkg.sv`, `orb_lane.sv`, `orb_match_core.sv`, `orb_match_top.sv`; `tb/`: `tb_orb_match_sv.sv`, `tb_orb_match.c`; `hls/` & `model/` |
 | `scripts/` | **Implemented** | `rtl.f` (`vslam_cfg_pkg` + `+incdir+hw/rbrief/rtl` + 31 RTL `.sv` modules), `run_all.ps1` (vector gen + Icarus + PS backend + `tb_ps_bufb_match`), `synth_k26_ooc.tcl` (Vivado 2026.1 OOC K26 synth/timing/util) |
 | `docs/notes/` | Docs | `pyramid_verilog_explanation.md`, `frontend_verilog_explanation.md`, `pyramid_python_explanation.md`, `image_pyramid_workflow_guide.md` |

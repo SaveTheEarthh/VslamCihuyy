@@ -176,7 +176,10 @@ Semua angka di bawah ini adalah **pengukuran langsung** (bukan perkiraan):
 - **Pencocokan Fitur 8-Jalur (DMA1):**
   - `100% bit-exact` dengan model ORB-SLAM3: **`69/69`** (`1,910 ms`), **`265/265`** (`2,845 ms`), dan **`310/310`** pasangan EuRoC `mh01_300_1` dalam **`3,823 ms` (`261,6 FPS`)**.
 - **Sistem PYNQ End-to-End (`kr260_vslam_demo.ipynb` @ `640×480`):**
-  - Berjalan penuh di browser Jupyter KR260 pada rata-rata **`8,5 FPS`** (DMA0 `~6 ms`, DMA1 `~3 ms`, Pose OpenCV `~19 ms`, Python Prep `~86 ms`) dan menghasilkan grafik lintasan serta peta 3D `.ply` + video `.mp4`.
+  - Berjalan di Jupyter KR260 rata-rata **`8,5 FPS`** (`DMA0` `~6 ms`, `DMA1` `~3 ms`, Pose OpenCV `~19 ms`, Python Prep `~86 ms`).
+  - Pada uji video penuh `dummy.mp4` (`stride=2`, `246` frame dengan auto-recovery `reseed_kf`), sistem memulihkan **`227/245` pose (`92,7%`)**, `reseed=4`, **`26.467` titik peta 3D** pada **`10,19 FPS`** — tercatat **`152,0×` lebih cepat** per frame dibandingkan model Python konvensional ([`compareHasil/hasilNew.xlsx`](compareHasil/hasilNew.xlsx)) pada 50 frame identik (`6,10 dtk` vs `927,13 dtk`), dengan kecocokan fitur mentah `99,93%` (`1.119,9` vs `1.120,7`).
+- **Uji Akurasi Resmi Dataset `640×480` TUM RGB-D (`freiburg1_xyz`, `798` frame):**
+  - **`794/797` `accepted` + `3` `low_disp` (`100%` terlacak, `0` frame hilang)**, selisih langkah per frame **RPE RMSE `9,79 mm` & `0,721°`** (`0,499°` median), serta **Sim(3) ATE RMSE `0,1512 m`** (`1,89%` dari lintasan `8,011 m`) pada **`5,27 FPS`** (`PL_match` tetap **`2,71 ms`** meski fitur mentah mencapai `~6.000` titik/frame).
 - **Kompatibilitas Kamus ORB-SLAM3 (`ORBvoc.txt`):**
   - Verifikasi silang `check_opencv_polarity.py` menunjukkan jarak Hamming median hanya **`23 / 256` bit** terhadap OpenCV asli (vs `128` acak / `233` terbalik) — artinya **siap pakai untuk DBoW2 relocalization tanpa mengubah RTL FPGA**.
 
@@ -197,12 +200,12 @@ Semua angka di bawah ini adalah **pengukuran langsung** (bukan perkiraan):
 
 ### Yang Sudah Jalan
 - Seluruh pipeline RTL FPGA (`vslam_pl_top`) + bitstream KR260 `200 MHz` (`vslam.bit` + `vslam.hwh`).
-- Driver Python/PYNQ (`sw/host/`) + runner video/kamera + notebook Jupyter (`kr260_vslam_demo.ipynb` & `kr260_live_camera.ipynb` untuk webcam USB langsung).
+- **Tahap 1 PYNQ Selesai Penuh di Chip KR260 (`sw/host/`):** driver PYNQ/UIO/Mock, runner video/dataset/kamera dengan auto-recovery `reseed_kf`, demo Jupyter (`kr260_vslam_demo.ipynb` & `kr260_live_camera.ipynb` via USB webcam `/dev/video0`), exporter `.ply`/`.mp4`, serta evaluator akurasi TUM RGB-D (`eval_tum_ate.py` & `compare_tum.py`).
 - Driver C++17 native (`sw/orbslam3/fpga_vslam_driver.cpp` dengan `XrtDmaBuf`, tanpa butuh kernel modul tambahan) sudah lulus uji chip KR260.
 
 ### Yang Sedang & Akan Dikerjakan
-1. **Tahap 1C (Aktif sekarang):** Uji **live webcam USB (`/dev/video0`)** di `kr260_live_camera.ipynb` + kalibrasi lensa kamera (`calibrate_camera.py`) dan uji dataset `640×480` ber-ground-truth (TUM RGB-D).
-2. **Tahap 2 (Migrasi C++):** Menyelesaikan kompilasi `ORB_SLAM3` di KR260 (`JOBS=1`), mengambil baseline CPU ARM, lalu menghubungkan `fpgaExtractToOrbSlam3()` dan `fpgaMatchSearchForInit()` agar `ORB_SLAM3` penuh (termasuk Loop Closure) berjalan dengan FPGA, plus node ROS 2 opsional untuk visualisasi RViz2.
+1. **Tahap 2 (Fokus Berikutnya — Migrasi C++ `ORB_SLAM3`):** Menyelesaikan kompilasi `ORB_SLAM3` di KR260 (`JOBS=1`), mengambil baseline CPU ARM pada `freiburg1_xyz`, lalu menghubungkan `fpgaExtractToOrbSlam3()` dan `fpgaMatchSearchForInit()` agar `ORB_SLAM3` penuh (dengan *Local Bundle Adjustment* & *Loop Closure*) menghilangkan bottleneck Python `~115 ms` dan menekan *scale drift* monokular, plus node ROS 2 opsional untuk RViz2.
+2. **Opsional Tahap 1:** Kalibrasi lensa kamera USB pribadi (`calibrate_camera.py`) jika ingin memakai kamera USB dengan distorsi terkoreksi.
 3. **Tugas Paralel Tim PL:** Menyetor laporan resmi *post-route* timing/resource/daya dari Vivado untuk `vslam.bit` serta script reproduksi Block Design (`recreate_bd.tcl`).
 
 ### Batasan Desain yang Disengaja (Trade-Off Hardware)

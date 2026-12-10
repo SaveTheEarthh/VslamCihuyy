@@ -1,0 +1,35 @@
+{
+  "alignment": "Sim(3)",
+  "matched_poses": 796,
+  "duration_s": 26.572059154510498,
+  "gt_path_m": 8.010683963984928,
+  "scale": 0.002594327487614233,
+  "ate_rmse_m": 0.15118662558635498,
+  "ate_pct_of_path": 1.8873123227189075,
+  "ate_mean_m": 0.13638074098002265,
+  "ate_median_m": 0.12153675270569364,
+  "ate_std_m": 0.06525097122594169,
+  "ate_min_m": 0.01600807408987808,
+  "ate_max_m": 0.3174037314256457,
+  "rpe_delta": 1,
+  "rpe_trans_rmse_m": 0.00978627160304829,
+  "rpe_trans_median_m": 0.00806755203800799,
+  "rpe_rot_rmse_deg": 0.720772710613776,
+  "rpe_rot_median_deg": 0.4990877527928791,
+  "kr260_hw": {
+    "frames_processed": 798,
+    "poses_recovered": 794,
+    "reseed_count": 0,
+    "status_counts": {
+      "init_kf": 1,
+      "accepted": 794,
+      "low_disp": 3
+    },
+    "avg_total_ms": 189.912,
+    "avg_fps": 5.27,
+    "med_extract_ms": 30.877,
+    "med_ps_prep_ms": 114.983,
+    "med_match_ms": 2.706,
+    "med_pose_ms": 17.735
+  }
+}
