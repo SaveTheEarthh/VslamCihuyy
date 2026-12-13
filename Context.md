@@ -1,8 +1,8 @@
 # VslamCihuyy — AI Agent / LLM Project Context
 
 > **Document Role:** Compact, high-signal technical context for any AI agent or LLM working in `/home/timothy/Documents/VslamCihuyy`.
-> **Snapshot Date:** 2026-12-10
-> **Workspace Status:** Branch `timothy-snapshot` holds the restored `origin/Raegrand` RTL/model baseline (`common/`, `hw/`, `docs/`), **completed Stage 1 PYNQ VSLAM verification on real AMD/Xilinx Kria KR260 silicon (`vslam.bit` `640×480` @ `200 MHz`)**, and pre-verified Stage 2 C++17 native PL drivers (`sw/orbslam3/`). See [`Plan.md`](Plan.md) for Stage 2 (`ORB_SLAM3` C++) & Stage 3 deliverables, and [`todolist.md`](todolist.md) for user checkpoints.
+> **Snapshot Date:** 2026-12-12
+> **Workspace Status:** Branch `timothy-snapshot` holds the restored `origin/Raegrand` RTL/model baseline (`common/`, `hw/`, `docs/`), **completed Stage 1 PYNQ Python VSLAM (`sw/host/`) AND completed Stage 2 native C++17 `ORB_SLAM3` + KR260 FPGA (`sw/orbslam3/`) verified end-to-end on real AMD/Xilinx Kria KR260 silicon (`vslam.bit` `640×480` @ `200 MHz`)**. See [`progress12Dec.md`](progress12Dec.md) for today's silicon benchmark results, [`changes.md`](changes.md) for KR260 board changes & SD image backup, and [`Plan.md`](Plan.md) / [`todolist.md`](todolist.md) for next milestones.
 
 ---
 
@@ -92,6 +92,16 @@ python3 common/model/vslam_cfg.py --check   # Expect: VSLAM_CFG_SYNC: PASS
   --DMA1 S2MM (32b AXIS {dist[15:0], idx[15:0]})--> [PS Host: 8-pt rank-2 cheirality LO-RANSAC + DLT + soft-L1 BA]
 ```
 
+### 4.1.1 Two PS Backends Sharing One PL Bitstream (`vslam.bit`)
+Both PS backends drive the **exact same** PL AXI-Lite registers (`0xA000_0000` DMA0, `0xA001_0000` DMA1, `0xA002_0000` PL) and Buffer-A/B binary protocols:
+| Layer | Stage 1: Python / PYNQ Backend (`sw/host/`) | Stage 2: Native C++17 + `ORB_SLAM3` Backend (`sw/orbslam3/`) |
+|---|---|---|
+| **PL Transport** | `vslam_fpga_driver.py` (`PynqVslamDriver`, `UioDevmemVslamDriver`, `MockVslamDriver`), PYNQ `allocate(..., cacheable=False)` `< 2 GB` | `fpga_vslam_driver.cpp` (`DevMemMmio`/`UioMmio` + `XrtDmaBuf` via `dlopen("libxrt_core.so.2")` + `dsb sy` barriers + `u-dma-buf` fallback) |
+| **Feature Prep** | `orb_records.py` + `orb_backend.py`: NumPy Buffer-A parse, Python OctTree (`450` kps), `1.2^lvl` scale, Brown-Conrady undistort, `64×48` grid sort → Buffer-B (`~115 ms` PS bottleneck) | `orbslam3_bridge.hpp` + `fpga_vslam_driver.cpp`: C++ Buffer-A parse + OctTree (`1000`/`5000` kps) inside `ORBextractor::operator()` hook (`2.73 ms` avg incl. DMA0!) |
+| **Matcher Hook** | Calls DMA1 (`orb_match_top`) on every frame pair (`2.71 ms`) | Hooks `ORBmatcher::SearchForInitialization()` → DMA1 (`2.99 ms` avg, `847` matches on `5000×5000` init); subsequent frame-to-map projection matching runs inside `ORB_SLAM3` |
+| **Pose & Map Backend** | Frame-to-frame Visual Odometry (`cv2.findEssentialMat` + `decomposeEssentialMat` + `triangulatePoints` + `reseed_kf`; no Local BA / Loop Closure) | Full **`ORB_SLAM3`** (Keyframes, Local Mapping, g2o Local/Global Bundle Adjustment, DBoW2 `ORBvoc.txt` relocalization & Loop Closing) |
+| **Verified TUM `fr1/xyz`** | `5.27 FPS`, Sim(3) ATE RMSE **`15.12 cm`** (`0.1512 m`), 796 frames | **`14.10–14.45 FPS`** (`2.20×` vs CPU), Sim(3) ATE RMSE **`1.02 cm`** (`0.0102 m`, `r=+0.998`, 22 KFs) |
+
 ### 4.2 Critical RTL Invariants & Interfaces
 - **Clock & Reset:** Single clock `aclk` in `vslam_pl_top`; 100% synchronous resets (0 async-reset FFs in post-fix synthesis). `orb_*` uses active-high `rst`; `orient_*`, `rbrief_fast`, `orb_match_*`, `orb_extractor_ip`, `vslam_pl_top` use active-low `rst_n`/`aresetn`.
 - **AXI4-Lite Register Map (`vslam_pl_top`, 12-bit address, registered 3-state 1-to-2 splitter on `addr[8]`):**
@@ -123,21 +133,26 @@ python3 common/model/vslam_cfg.py --check   # Expect: VSLAM_CFG_SYNC: PASS
   - **Stage 1 End-to-End Video (`dummy.mp4`, `stride=2`, `246` frames):** `227/245` (`92.7%`) poses recovered, `reseed=4`, `26,467` map points, `10.19 FPS` (`98.13 ms/f`). 1:1 vs conventional Python (`compareHasil/hasilNew.xlsx`, first 50 frames): **`152.0×` faster** (`6.10 s` vs `927.13 s`), `99.93%` raw feature agreement, `0.401°` median rotation diff.
   - **Stage 1 Official Benchmark (TUM RGB-D `freiburg1_xyz`, `640×480`, `798` frames):** `794/797` `accepted` + `3` `low_disp` (`0` lost, `0` reseed), `796` matched GT poses, **Sim(3) ATE RMSE = `0.1512 m` (`1.89%` of `8.011 m`)**, **RPE = `9.79 mm` / `0.721°` RMSE (`0.499°` median)**, **`5.27 FPS`** (`189.91 ms/f`; PL Extract+parse `30.88 ms`, PS Prep `114.98 ms`, PL Match `2.71 ms`, PS Pose `17.73 ms`). Also tested live USB UVC camera (`/dev/video0`) in `kr260_live_camera.ipynb`.
   - **Stage 2 C++17 Pre-Check (`kr260_hw_smoke --devmem`, `XrtDmaBuf` CMA `0x37a00000`):** Full C++ DMA0+parse **`4.270 ms` (`234.2 FPS`)**, DMA1 EuRoC `mh01_300_1` **`3.823 ms` (`261.6 FPS`, `310/310` bit-exact)**, `abortAll()` PASS; `OPENCV_POLARITY_CHECK: PASS` (`23/256` median Hamming for `ORBvoc.txt`).
+  - **Stage 2 Full C++ `ORB_SLAM3` Official Benchmark (TUM RGB-D `freiburg1_xyz`, `640×480`, `798` frames, 2026-12-12):**
+    - Reversible hooks via `apply_fpga_hooks.py` (fixed monocular `vLappingArea = {0, 1000}` guard + fixed `distributeOctTree()` use-after-move `SIGSEGV` in `fpga_vslam_driver.cpp`).
+    - **Silicon Register Proof:** `EXT_FRAME_ID = 797`, `EXT_N_PIXELS = 307200`, `EXT_ERR = 0x0`, `MAT = 5000×5000 -> 847`; `[KR260_ORBSLAM3_STATS] extract_calls=798 avg_ext_ms=2.73134 total_kept_kps=922805 hw_errs=1 | match_calls=6 avg_mat_ms=2.99332 total_init_matches=5576`.
+    - **`ORBSLAM3_CPU` (ARM PS only, `VSLAM_USE_FPGA=0`):** median `147.5 ms` (`6.78 FPS`) / mean `156.0 ms` (`6.41 FPS`), Sim(3) KeyFrame ATE RMSE = **`0.0082 m` (`0.82 cm`)**, Max `2.79 cm`, `r = +0.999` (X/Y/Z, 29 KFs).
+    - **`ORBSLAM3_FPGA` (DMA0 Extractor + DMA1 Matcher + ARM PS, `VSLAM_USE_FPGA=1`):** median **`69.2 ms` (`14.45 FPS`)** / mean **`70.9 ms` (`14.10 FPS`)** (**`2.20×` end-to-end speedup**), Sim(3) KeyFrame ATE RMSE = **`0.0102 m` (`1.02 cm`)** (`+2.0 mm` vs CPU, **`14.8×`** better than Stage 1), Max **`2.43 cm`** (lower than CPU), `r = +0.998` (X/Y/Z, 22 KFs). Plots in `sw/host/results/tum_fr1_xyz/stage2_compare/`.
 
 ### 5.3 NOT Yet Verified / Open Risks
-1. **Stage 2 Full C++ `ORB_SLAM3` & ROS 2 integration:** Pangolin v0.6 build (`JOBS=1` for `3.8 GiB` RAM / `0B` swap) and hooking `fpgaExtractToOrbSlam3()` / `fpgaMatchSearchForInit()` into `ORB_SLAM3` (adding Local BA + Loop Closing to cut monocular `freiburg1_xyz` scale drift and remove the `115 ms` Python `PS_prep` bottleneck) remain next.
-2. **Post-route Vivado timing, utilization, and power reports for `vslam.bit`:** `vslam.bit` runs at `200 MHz` on KR260 silicon, but formal routed `.rpt` files and `impl/scripts/recreate_bd.tcl` are still pending from the PL teammate.
+1. **Live on-board power (`< 5 W` target) & headless FPS (`bUseViewer = false`):** Need `sudo xmutil platformstats -p` power readings during CPU vs. FPGA runs, and headless `mono_tum` timing without software OpenGL (`xvfb-run` Pangolin) burning Cortex-A53 CPU (plus 5-run median ATE on `fr1/xyz`, harder TUM `fr1/desk`, EuRoC `MH_01_easy`, and optional `dummy.mp4` Stage 2 / ROS 2 node).
+2. **Post-route Vivado timing, utilization, and power reports for `vslam.bit`:** `vslam.bit` runs at `200 MHz` on KR260 silicon, but formal routed `.rpt` files and `impl/scripts/recreate_bd.tcl` are still pending from the PL teammate (Vivado 2026.2 is now installed on the local ThinkPad at `/opt/Xilinx/2026.2/Vivado/`).
 3. **32-bit DMA (`DDR_LOW` `< 2 GB`) guard:** Both DMAs use `c_addr_width=32`; `PynqVslamDriver` and `FpgaVslamDriver` enforce `< 0x8000_0000` CMA addresses (`0x37a00000` verified under XRT).
 4. **Intentionally excluded algorithmic features:** 4 pyramid levels (`L0..L3`) instead of `ORB_SLAM3` default 8 levels, single `FAST_THR=20` retry-free detector, and no Harris corner score (to fit K26 LUT/BRAM/URAM).
-5. **USB webcam chessboard calibration:** `calibrate_camera.py` is implemented and tested, while capturing a specific USB camera's `usb_cam_640x480.json` on KR260 remains optional.
+5. **USB webcam chessboard calibration & Pangolin shutdown crash:** `calibrate_camera.py` is implemented and tested; `mono_tum` currently throws a harmless Pangolin/Xvfb teardown crash after saving `KeyFrameTrajectory.txt` (avoided once `bUseViewer = false` is enabled).
 
 ---
 
 ## 6. Local Environment & Commands
 
-- **Host OS:** Linux (case-sensitive filesystem, `bash`).
-- **Installed locally:** `iverilog` (`-g2012`), `vvp`, `gcc`, `git`, `python3` (`numpy 1.26.4`, `Pillow 12.3.0`, `scipy 1.11.4`, `cv2 4.9.0`, `matplotlib 3.11.2`).
-- **Not on default `PATH`:** Vivado / `xsim` (`xvlog`/`xelab`/`xsim`), ModelSim, `graphify` CLI. *(TBs requiring `xsim` — `tb_system_top`, `tb_vslam_pl_top`, `tb_frontend_fixes`, `tb_sec2_bugs` — are run on a Vivado-equipped machine/shell.)*
+- **Host OS:** Linux Mint 22.3 (`noble` / Ubuntu 24.04 base, case-sensitive filesystem, `bash`).
+- **Installed locally:** `iverilog` (`-g2012`), `vvp`, `gcc`, `git`, `python3` (`numpy 1.26.4`, `Pillow 12.3.0`, `scipy 1.11.4`, `cv2 4.9.0`, `matplotlib 3.11.2`), and **Vivado 2026.2** (`/opt/Xilinx/2026.2/Vivado/settings64.sh` — `vivado`, `xvlog`, `xelab`, `xsim` verified with Linux Mint `ldlibpath.sh` patch + free Vivado Basic Tier license).
+- **Not on default `PATH`:** Source `/opt/Xilinx/2026.2/Vivado/settings64.sh` before invoking `vivado`/`xvlog`/`xelab`/`xsim`. ModelSim and `graphify` CLI are not installed.
 - **Key Commands (after `Plan.md` consolidation):**
   ```bash
   # Config sync check

@@ -564,17 +564,15 @@ std::vector<KeypointRecord> distributeOctTree(
             }
         }
 
-        bool any_split = false;
+        if (new_nodes.empty()) break;
+
         std::vector<OctNode> next_nodes;
         next_nodes.reserve(nodes.size() + new_nodes.size());
         for (size_t i = 0; i < nodes.size(); ++i) {
-            if (split_mark[i]) {
-                any_split = true;
-            } else {
+            if (!split_mark[i]) {
                 next_nodes.push_back(std::move(nodes[i]));
             }
         }
-        if (!any_split) break;
         for (auto& c : new_nodes) {
             next_nodes.push_back(std::move(c));
         }
@@ -584,6 +582,7 @@ std::vector<KeypointRecord> distributeOctTree(
     std::vector<size_t> kept;
     kept.reserve(nodes.size());
     for (const auto& n : nodes) {
+        if (n.idxs.empty()) continue;
         size_t best = n.idxs[0];
         for (size_t idx : n.idxs) {
             if (in[idx].score > in[best].score) {

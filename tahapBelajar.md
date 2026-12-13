@@ -18,17 +18,18 @@ flowchart TD
 **Target:** Mengerti *mengapa* sistem ini dibuat, pembagian tugas antara **ARM (PS)** dan **FPGA (PL)**, serta arti setiap angka dan grafik yang muncul di layar demo.
 
 - [ ] **1.1 Baca [`HumanExp.md`](HumanExp.md) dari atas sampai bawah:**
-  - Fokus pada analogi VSLAM (memetakan ruangan sambil melacak posisi), beda PS vs PL, perjalanan 2-trip lewat DMA0 & DMA1, serta Bagian 4 tentang 4 lapisan di sisi PS.
-- [ ] **1.2 Amati langsung keluaran visual sistem:**
-  - Buka screenshot/video dari Jupyter ([`sw/host/notebooks/kr260_vslam_demo.ipynb`](sw/host/notebooks/kr260_vslam_demo.ipynb) atau [`sw/host/notebooks/kr260_live_camera.ipynb`](sw/host/notebooks/kr260_live_camera.ipynb)) atau video overlay (`*_overlay.mp4`), lalu tunjuk sendiri tiap komponennya:
-    1. **Titik-titik hijau pada gambar kamera (`L0..L3`):** Titik sudut ORB yang diekstrak FPGA lewat **DMA0**.
-    2. **Garis penghubung cyan antara 2 frame:** Pasangan fitur yang dicocokkan oleh matcher 8-jalur FPGA lewat **DMA1**.
-    3. **Kurva hijau + titik merah di panel kanan (`X-Z`):** Estimasi posisi & lintasan kamera yang dihitung oleh ARM PS memakai **RANSAC + Cheirality + skala**.
-    4. **Grafik batang latensi:** Mengapa FPGA hanya menghabiskan `~6 ms` (extract) + `~3 ms` (match), sedangkan `PS Prep` Python masih `~86 ms` sehingga rata-rata Jupyter PYNQ di sekitar `8,5 FPS`.
-- [ ] **1.3 Cek Mandiri Tahap 1 (tutup catatan, jelaskan dengan bahasa sendiri dalam 1 menit):**
-  - Apa bedanya **PS** vs **PL**?
-  - Apa isi perjalanan **DMA0** vs **DMA1**?
-  - Apa bedanya paket data **Buffer A** vs **Buffer B**?
+  - Fokus pada analogi VSLAM (memetakan ruangan sambil melacak posisi), beda PS vs PL, perjalanan 2-trip lewat DMA0 & DMA1, serta Bagian 4 & 5 tentang 4 lapisan PS dan bedanya versi **Python (Tahap 1)** vs **C++ `ORB-SLAM3` (Tahap 2)**.
+- [ ] **1.2 Buka 5 diagram visual di [`BlockDiagram.md`](BlockDiagram.md):**
+  - Ikuti dengan jari dari kiri ke kanan tanpa membaca kode dulu:
+    1. **Diagram 1 (PL):** Alur streaming piksel di FPGA (`DMA0` Ekstraktor 4-level & `DMA1` Matcher 8-jalur).
+    2. **Diagram 2A vs 2B (PS Python vs PS C++):** Lihat mengapa versi Python macet di `PS Prep` (`~86–115 ms`) & hanya VO, sedangkan versi C++ langsung menyambung ke `ORB-SLAM3` (`2,73 ms` ekstrak, `14,1–14,5 FPS`, ATE `1,02 cm`).
+    3. **Diagram 3A & 3B (PS ↔ PL + Sequence Handshake):** Lihat bagaimana keduanya berbagi RAM DDR4 `< 2 GB` dan urutan wajib `armS2mm -> CTRL.start -> dsb sy -> startMm2s`.
+- [ ] **1.3 Amati langsung keluaran visual sistem:**
+  - **Tahap 1 (PYNQ):** Buka video overlay (`*_overlay.mp4`) atau notebook ([`kr260_vslam_demo.ipynb`](sw/host/notebooks/kr260_vslam_demo.ipynb)) dan tunjuk sendiri titik hijau (`DMA0`), garis cyan (`DMA1`), kurva posisi `X-Z` (RANSAC), serta grafik latensi.
+  - **Tahap 2 (`ORB-SLAM3` + FPGA):** Buka [`sw/host/results/tum_fr1_xyz/stage2_compare/tum_compare_axes.png`](sw/host/results/tum_fr1_xyz/stage2_compare/tum_compare_axes.png) & [`tum_compare_3d.html`](sw/host/results/tum_fr1_xyz/stage2_compare/tum_compare_3d.html), lalu lihat sendiri lonjakan akurasi dari `15,12 cm` (Tahap 1) menjadi **`1,02 cm`** (Tahap 2 FPGA vs `0,82 cm` CPU) + ringkasan harian di [`progress12Dec.md`](progress12Dec.md).
+- [ ] **1.4 Cek Mandiri Tahap 1 (tutup catatan, jelaskan dengan bahasa sendiri dalam 1 menit):**
+  - Apa bedanya **PS** vs **PL**, dan apa bedanya backend **Python (Tahap 1)** vs **C++ `ORB-SLAM3` (Tahap 2)**?
+  - Apa isi perjalanan **DMA0** (`Buffer A`) vs **DMA1** (`Buffer B`)?
 
 ---
 
@@ -72,17 +73,28 @@ flowchart TD
 4. [ ] **[`sw/host/src/orb_backend.py`](sw/host/src/orb_backend.py)** *(fokus di `distribute_oct_tree`, `undistort_points`, dan `estimate_pose_and_triangulate_cv2`)*:
    - Bandingkan sekilas `estimate_pose_and_triangulate()` (SciPy lambat) vs `estimate_pose_and_triangulate_cv2()` (`findEssentialMat` + `decomposeEssentialMat` + `triangulatePoints` tanpa batas sembarang `Z < 50`).
 
-### B. Bandingkan dengan Driver C++ (`sw/orbslam3/`)
-- [ ] Buka [`sw/orbslam3/pl_interface_contract.hpp`](sw/orbslam3/pl_interface_contract.hpp) dan [`sw/orbslam3/fpga_vslam_driver.cpp`](sw/orbslam3/fpga_vslam_driver.cpp) (lihat kelas `XrtDmaBuf`, `dmaMemoryBarrier()` `dsb sy`, serta `extractFrame`/`matchJob`):
-  - Perhatikan bahwa logika register & urutannya **100% identik dengan Python**, hanya memakai memori `XrtDmaBuf` (`libxrt_core.so.2`) dan loop C++ sehingga ekstraksi+parse `640×480` turun menjadi `4,27 ms` (`234 FPS`) dan matching `3,82 ms`.
-- [ ] Intip [`sw/orbslam3/orbslam3_bridge.hpp`](sw/orbslam3/orbslam3_bridge.hpp) untuk melihat dua fungsi sambungan (`fpgaExtractToOrbSlam3` & `fpgaMatchSearchForInit`) yang nanti masuk ke `ORBextractor.cc` dan `ORBmatcher.cc`.
+### B. Bandingkan dengan Backend C++ (`sw/orbslam3/` + `ORB-SLAM3`)
+Sekarang Anda sudah paham alur Python (`sw/host/`), versi C++ akan terasa sangat mudah karena **protokol hardware-nya 100% identik** — bedanya hanya pemindahan loop lambat Python ke C++ dan menukar VO sederhana dengan `ORB-SLAM3` penuh:
+
+| Komponen | Versi Python (`sw/host/`) | Versi C++ (`sw/orbslam3/` + `ORB_SLAM3`) |
+|---|---|---|
+| **Driver Register & DMA** | `vslam_fpga_driver.py` (memakai PYNQ `allocate(..., cacheable=False)`) | `fpga_vslam_driver.cpp` (`DevMemMmio` + `XrtDmaBuf` via `libxrt_core.so.2` + barrier `dsb sy`) |
+| **Parsing Buffer A + OctTree** | `orb_records.py` + `orb_backend.py` (`~115 ms/frame` di Python) | `parseBufferA()` + `distributeOctTree()` di `fpga_vslam_driver.cpp` (`2,73 ms/frame` total incl. DMA0!) |
+| **Integrasi ke SLAM** | Pipa VO mandiri (`run_kr260_vslam.py` → `cv2.findEssentialMat`) | `orbslam3_bridge.hpp` + `apply_fpga_hooks.py` menyambung langsung ke `ORBextractor.cc` (DMA0) & `ORBmatcher.cc::SearchForInitialization()` (DMA1), dikontrol saat runtime lewat `VSLAM_USE_FPGA=0\|1` |
+| **Otak Belakang (Backend)** | Visual Odometry antar-frame (tanpa Local BA / Loop Closure) | `ORB_SLAM3` penuh (Keyframes, g2o Local/Global BA, DBoW2 Loop Closure) |
+| **Hasil TUM `fr1/xyz`** | `5,27 FPS`, ATE **`15,12 cm`** | **`14,10–14,45 FPS`** (`2,20×` vs CPU), ATE **`1,02 cm`** (`r = +0,998`) |
+
+- [ ] Buka [`sw/orbslam3/pl_interface_contract.hpp`](sw/orbslam3/pl_interface_contract.hpp) dan [`sw/orbslam3/fpga_vslam_driver.cpp`](sw/orbslam3/fpga_vslam_driver.cpp) (lihat kelas `XrtDmaBuf`, `dmaMemoryBarrier()` `dsb sy`, `distributeOctTree()`, serta `extractFrame`/`matchJob`).
+- [ ] Buka [`sw/orbslam3/orbslam3_bridge.hpp`](sw/orbslam3/orbslam3_bridge.hpp) dan [`sw/orbslam3/kr260_deploy/apply_fpga_hooks.py`](sw/orbslam3/kr260_deploy/apply_fpga_hooks.py) untuk melihat bagaimana `fpgaExtractToOrbSlam3` & `fpgaMatchSearchForInit` masuk ke `ORB_SLAM3` (termasuk pelajaran penting bug `vLappingArea = {0, 1000}` untuk kamera monokular dan cara memverifikasi eksekusi FPGA lewat register `EXT_FRAME_ID` di `0xA0020008` — lihat [`progress12Dec.md`](progress12Dec.md)).
 
 ### C. Praktik Jalan di Laptop (Tanpa Butuh Board KR260)
-- [ ] Jalankan dua suite verifikasi PS di laptop Anda:
+- [ ] Jalankan tiga suite verifikasi PS (Python + C++) di laptop Anda:
   ```bash
   python3 sw/host/test/test_backend.py     # Ekspektasi: BACKEND_TEST: PASS (Tests A-F)
   python3 sw/host/test/test_ps_driver.py   # Ekspektasi: PS_DRIVER_TEST: PASS (Tests 1-5)
+  make -C sw/orbslam3 test                 # Ekspektasi: CPP_DRIVER_TEST: PASS (Tests 1-7)
   ```
+- [ ] Baca [`changes.md`](changes.md) (5 menit) supaya tahu persis library apa saja yang dipasang di papan Kria dan bagaimana cara mem-flash ulang image SD card portabel (`~/kria_vslam_kr260.img.zst`).
 
 ---
 
@@ -136,18 +148,19 @@ Jika Anda sudah bisa menjawab 10 pertanyaan berikut dengan kata-kata sendiri tan
    *Kunci:* Verifikasi *bit-exact* terhadap model golden software pada chip KR260 asli: `DMA0` **`7.952 / 7.952`** fitur & deskriptor identik pada `640×480`, `DMA1` **`310 / 310`** cocok identik pada EuRoC `mh01_300_1` (serta `69/69` & `265/265`), dan kecocokan polaritas OpenCV/`ORBvoc.txt` median Hamming **`23 / 256` bit**.
 8. **Mengapa `cv2.recoverPose` sempat menghasilkan `0` inlier saat uji shift kecil `640×480`, lalu bagaimana diperbaiki?**  
    *Kunci:* `cv2.recoverPose` punya batas keras internal `Z < 50`, padahal pergeseran kecil `5 px` pada `fx=576` menghasilkan kedalaman `Z ≈ 115`. Diperbaiki dengan `cv2.decomposeEssentialMat` + `cv2.triangulatePoints` tanpa pemotongan `Z < 50` (naik ke `120/120` inlier dan `78/60` inlier pada uji tertutup KR260).
-9. **Apa perbedaan Visual Odometry (Tahap 1 PYNQ) dibanding `ORB-SLAM3` penuh (Tahap 2 C++)?**  
-   *Kunci:* VO di PYNQ melacak antar-frame (rentan drift bertahap dan belum punya relokalisasi), sedangkan `ORB-SLAM3` di Tahap 2 menambahkan Keyframe, Local Bundle Adjustment, pengenalan ulang `DBoW2`, dan Loop Closure.
-10. **Apa trade-off desain & catatan jujur keterbatasan sistem saat ini?**  
-    *Kunci:* Hanya `4` level piramida (`nLevels: 4`, bukan `8`) dan `FAST_THR=20` tunggal agar muat di K26; kedua DMA masih mode alamat `32-bit` (`< 2 GB`); laporan formal *post-route* timing/power Vivado penuh dari `vslam.bit` masih ditunggu dari tim PL (angka `52,94%` LUT / `78,13%` URAM berasal dari sintesis OOC `200 MHz`).
+9. **Apa perbedaan Visual Odometry (Tahap 1 PYNQ) dibanding `ORB-SLAM3` penuh (Tahap 2 C++) — dan berapa bedanya di KR260?**  
+   *Kunci:* VO di PYNQ melacak antar-frame tanpa Local BA atau Loop Closure (`5,27 FPS`, ATE `15,12 cm` pada TUM `fr1/xyz`), sedangkan Tahap 2 C++ `ORB-SLAM3 + FPGA` menambahkan Keyframe, g2o Local/Global BA, dan relokalisasi `DBoW2` sehingga melompat ke **`14,10–14,45 FPS`** (`2,20×` lebih cepat dari CPU `ORB-SLAM3` `6,41 FPS`) dengan ATE turun 14,8× menjadi **`1,02 cm`** (`r = +0,998`, hanya `+2 mm` dari CPU `0,82 cm`).
+10. **Bagaimana cara membuktikan secara objektif bahwa `ORB-SLAM3` benar-benar memakai FPGA (bukan diam-diam fallback ke CPU)?**  
+    *Kunci:* Baca langsung register hardware PL via `/dev/mem` di `0xA0020000` setelah run (`EXT_FRAME_ID = 797`, `EXT_N_PIXELS = 307200`, `EXT_ERR = 0x0`, `MAT_N_MATCHES = 847`) serta telemetry `[KR260_ORBSLAM3_STATS] extract_calls=798 avg_ext_ms=2.73ms`. Cara ini jugalah yang menangkap bug `vLappingArea = {0, 1000}` pada kamera monokular!
 
 ### Contekan 1 Menit (Angka Kunci yang Sudah Terukur di KR260 @ `200 MHz`)
 | Komponen | Hasil Terukur |
 |---|---|
 | Resolusi PL (`IMG_DIM`) | `640 × 480`, 4 level piramida (`×1,2`), 64 sektor orientasi, 256-bit rBRIEF |
 | Alamat AXI-Lite | `0xA000_0000` (DMA0), `0xA001_0000` (DMA1), `0xA002_0000` (PL: `+0x000` Ext, `+0x100` Mat) |
-| Kecepatan DMA0 Ekstraktor | `1,875 ms` raw (`533,4 FPS`) · `4,270 ms` C++ penuh (`234,2 FPS`) · `7.952/7.952` bit-exact |
-| Kecepatan DMA1 Matcher | `1,49–2,85 ms` (PYNQ) · `3,823 ms` C++ (`261,6 FPS`) · `310/310` bit-exact EuRoC |
-| Demo PYNQ Jupyter (`640×480`) | `~8,5 FPS` rata-rata (PL Extract `~6 ms`, PL Match `~3 ms`, Pose `cv2` `~19 ms`, PS Prep `~86 ms`) |
+| Kecepatan DMA0 Ekstraktor | `1,875 ms` raw (`533,4 FPS`) · `2,73 ms` di C++ `ORB-SLAM3` (`366 FPS`) · `7.952/7.952` bit-exact |
+| Kecepatan DMA1 Matcher | `1,91–2,85 ms` (PYNQ) · `2,99 ms` init `ORB-SLAM3` (`5000×5000→847`) · `310/310` bit-exact EuRoC |
+| Tahap 1 PYNQ (`sw/host/`) | `dummy.mp4`: `10,19 FPS` (`152×` vs Python konv.) · TUM `fr1/xyz`: `5,27 FPS`, ATE **`15,12 cm`** |
+| **Tahap 2 C++ `ORB-SLAM3` (`sw/orbslam3/`)** | TUM `fr1/xyz` (`798` frame): **`14,10–14,45 FPS`** (**`2,20×`** vs CPU `6,41 FPS`), ATE **`1,02 cm`** (CPU `0,82 cm`, Max `2,43 cm` < CPU `2,79 cm`, `r = +0,998`) |
 
 > **Tips belajar aktif:** Kalau ada satu bagian di atas yang masih terasa mengganjal, tanya langsung bagian spesifiknya di chat (misal *"jelasin line buffer piramida pakai analogi"*), atau ketik **`/grill-me`** untuk sesi simulasi tanya-jawab interaktif satu per satu!

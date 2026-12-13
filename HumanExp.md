@@ -3,7 +3,7 @@
 > **Untuk siapa dokumen ini?** Untuk siapa saja yang ingin memahami **cara kerja lengkap VslamCihuyy dari awal sampai akhir** — bahkan jika belum akrab dengan istilah FPGA, desain rangkaian digital, atau algoritma Visual SLAM.
 
 **Ringkasan 30 Detik:**  
-**VslamCihuyy** adalah sistem pemetaan dan pelacakan posisi 3D berbasis kamera (tanpa GPS) yang dipercepat menggunakan chip FPGA **AMD/Xilinx Kria KR260**. Bagian yang berulang dan berat (mencari titik ciri gambar dan mencocokkan sidik jarinya) dipindahkan ke **rangkaian hardware khusus di FPGA**, sementara bagian logika geometri 3D dijalankan di **prosesor ARM Linux** di papan yang sama. Hasilnya sudah berjalan nyata di papan Kria KR260 dengan kecepatan ekstraksi hingga **~533 FPS (1,88 ms/frame)** di level hardware.
+**VslamCihuyy** adalah sistem pemetaan dan pelacakan posisi 3D berbasis kamera (tanpa GPS) yang dipercepat menggunakan chip FPGA **AMD/Xilinx Kria KR260** (K26 SOM, sama dengan KV260). Bagian yang berulang dan berat (mencari titik ciri gambar lewat `DMA0` dan mencocokkan sidik jarinya lewat `DMA1`) dipindahkan ke **rangkaian hardware khusus di FPGA**, sementara bagian logika geometri 3D dijalankan di **prosesor ARM Linux** di papan yang sama. Hasilnya sudah berjalan nyata di papan Kria KR260 — baik pada **Tahap 1 (Python/PYNQ)** maupun **Tahap 2 (C++ `ORB-SLAM3` penuh)** dengan kecepatan ekstraksi mentah **`~533 FPS` (`1,88 ms`)**, **`2,73 ms`** di dalam `ORB-SLAM3` C++, **`2,20×` lebih cepat** dari CPU `ORB-SLAM3` (`14,1–14,5 FPS` vs `6,4 FPS`), dan akurasi **ATE RMSE `1,02 cm`** pada dataset TUM `freiburg1_xyz`!
 
 ---
 
@@ -153,33 +153,57 @@ Hasil akhir dari PS dapat langsung dinikmati dalam beberapa bentuk:
 
 ---
 
-## 5. Dua Tahap Software di ARM: Mengapa PYNQ Dulu, Baru C++ / ORB-SLAM3?
+## 5. Dua Versi Backend di ARM: Memahami Versi Python (PYNQ) vs. Versi C++ (`ORB-SLAM3`)
 
-| Aspek | Tahap 1: Python / PYNQ (`sw/host/`) — *Aktif Sekarang* | Tahap 2: C++17 + ORB-SLAM3 (`sw/orbslam3/`) — *Berikutnya* |
+Keduanya berbicara dengan **bitstream FPGA yang sama persis (`vslam.bit`)**, alamat register AXI-Lite yang sama (`0xA000_0000`, `0xA001_0000`, `0xA002_0000`), dan format paket biner **Buffer A / Buffer B** yang sama. Bedanya ada di **cara software ARM mengolah hasil FPGA**:
+
+| Aspek | Tahap 1: Backend Python / PYNQ (`sw/host/`) — *Selesai* | Tahap 2: Backend C++17 + `ORB-SLAM3` (`sw/orbslam3/`) — *Selesai & Terverifikasi* |
 |---|---|---|
-| **Tujuan** | Pembuktian sistem *end-to-end*, visualisasi cepat, & demo interaktif di browser (`http://<ip-kria>:9090`). | Performa *real-time* penuh & akurasi SLAM skala besar. |
-| **Jenis Pelacakan** | *Visual Odometry* frame-ke-frame (mencocokkan frame berturut-turut + menghitung gerak & titik 3D). | **ORB-SLAM3 penuh**: Keyframe, optimasi peta lokal (*Local BA*), pengenalan ulang tempat lama (*DBoW2*), dan **Loop Closure** (koreksi drift saat kembali ke titik awal). |
-| **Kecepatan Nyata di KR260** | **`~8,5 FPS`** pada video `640×480` (~9 ms dipakai FPGA, ~86 ms dihabiskan loop Python OctTree + packing). | Driver FPGA C++ sudah terukur **`4,27 ms`** ekstraksi (**`234 FPS`**) + **`3,82 ms`** pencocokan (**`261 FPS`**). Integrasi ke `ORB_SLAM3` menghilangkan leher botol Python. |
+| **Tujuan** | Pembuktian sistem *end-to-end*, visualisasi cepat, live webcam USB, & demo browser (`http://<ip-kria>:9090`). | Performa *real-time* penuh & akurasi SLAM standar publikasi. |
+| **Cara Bicara ke FPGA** | `vslam_fpga_driver.py` (`PynqVslamDriver`) memakai `pynq.allocate(..., cacheable=False)` untuk memori DMA `< 2 GB`. | `fpga_vslam_driver.cpp` (`DevMemMmio` + `XrtDmaBuf` lewat `dlopen("libxrt_core.so.2")` + barrier `dsb sy` ARM64 — tanpa butuh PYNQ saat runtime!). |
+| **Cara Mengolah Fitur** | `orb_records.py` + `orb_backend.py`: parsing Buffer A & OctTree di Python/NumPy (`~115 ms/frame` menjadi bottleneck utama). | `orbslam3_bridge.hpp` + `fpga_vslam_driver.cpp`: parsing Buffer A + OctTree + salin deskriptor langsung dalam C++ (`2,73 ms/frame` rata-rata **sudah termasuk DMA0**!). |
+| **Cara Menyambung ke SLAM** | Pipa mandiri di `run_kr260_vslam.py` — memanggil DMA0 dan DMA1 setiap frame, lalu estimasi gerak frame-ke-frame (*Visual Odometry*) dengan `cv2.findEssentialMat` + `reseed_kf`. | **Hook reversibel** (`apply_fpga_hooks.py`) disisipkan ke `ORBextractor.cc` (DMA0) dan `ORBmatcher.cc::SearchForInitialization()` (DMA1). Cukup ganti env var `VSLAM_USE_FPGA=0` (CPU) atau `1` (FPGA) **tanpa kompilasi ulang**! |
+| **Otak Geometri 3D** | *Visual Odometry* frame-ke-frame (belum ada Local BA atau Loop Closure → rentan *scale drift* monokular). | **ORB-SLAM3 penuh**: Keyframe, Local Mapping, optimasi peta g2o (*Local/Global Bundle Adjustment*), relokalisasi `DBoW2` (`ORBvoc.txt`), dan **Loop Closure**. |
+| **Hasil Nyata di KR260 (TUM `fr1/xyz`)** | **`5,27 FPS`** (`189,9 ms/f`), **ATE RMSE `15,12 cm`** (`0,1512 m`), `796` frame. | **`14,10–14,45 FPS`** (`69,2 ms` med, **`2,20×`** lebih cepat dari CPU `6,41 FPS`), **ATE RMSE `1,02 cm`** (`0,0102 m` — **`14,8×`** lebih akurat dari Tahap 1, hanya `+2 mm` dari CPU `0,82 cm`!). |
 
-Dengan kata lain: **PYNQ memudahkan kita menguji dan memvisualkan seluruh pipa dari video/webcam USB sampai peta 3D dengan cepat; setelah beres semua, migrasi ke C++ `ORB-SLAM3` membuka potensi kecepatan penuh FPGA.**
+### Ringkasnya: Kapan Memakai Versi Python vs. Versi C++?
+- **Pakai Versi Python (`sw/host/`):** saat ingin **demo cepat di browser (Jupyter)**, uji webcam USB langsung, atau ekspor cepat video overlay `.mp4`, awan titik 3D `.ply`, dan telemetry per-frame `.json`.
+- **Pakai Versi C++ (`sw/orbslam3/` + `ORB_SLAM3`):** saat ingin **akurasi SLAM sesungguhnya (`~1 cm` ATE)**, kecepatan 2× lebih tinggi, dan perbandingan ilmiah *apple-to-apple* melawan CPU `ORB-SLAM3` pada dataset TUM/EuRoC (dengan tombol instan `VSLAM_USE_FPGA=0` vs `1`).
+
+### Apa yang Dilakukan `ORB-SLAM3` di Belakang Layar (Termasuk `Optimizer.cc`)?
+Banyak orang bertanya: *"Mengapa akurasi langsung turun drastis dari `15,12 cm` (Tahap 1 Python) menjadi `1,02 cm` (Tahap 2 C++), padahal keduanya memakai titik ciri dari FPGA yang sama?"* Jawabannya ada pada **3 thread paralel C++** di `ORB_SLAM3` dan file utamanya **`src/Optimizer.cc`** (berbasis pustaka graf **g2o** + **Eigen3**):
+
+1. **Thread 1 — `Tracking.cc` (Setiap Frame, Memakai FPGA `DMA0` + `DMA1`):**
+   - Memanggil FPGA `DMA0` (`ORBextractor.cc` hook) untuk mengekstrak titik ciri (`2,73 ms`).
+   - Pada frame awal, memanggil FPGA `DMA1` (`ORBmatcher.cc` hook) untuk inisialisasi peta 3D pertama (`609` titik).
+   - Pada frame selanjutnya, memproyeksikan titik peta 3D ke frame baru lalu memanggil **`Optimizer::PoseOptimization()`** (di `Optimizer.cc`): mengoptimalkan **hanya posisi kamera saat ini (6-DoF)** sambil menjaga titik peta 3D tetap diam, meminimalkan kesalahan proyeksi ulang (*reprojection error*) dengan fungsi robust **Huber** agar outlier dibuang.
+2. **Thread 2 — `LocalMapping.cc` (Setiap KeyFrame Baru):**
+   - Memilih frame penting (*KeyFrame*), melakukan triangulasi titik peta 3D baru, lalu memanggil **`Optimizer::LocalBundleAdjustment()`** (di `Optimizer.cc`): mengoptimalkan **posisi beberapa KeyFrame terakhir + ribuan titik 3D lokal secara bersamaan** memakai solver *Levenberg-Marquardt* di g2o. Inilah yang mengunci skala monokular dan memangkas drift dari belasan sentimeter menjadi ~1 cm!
+3. **Thread 3 — `LoopClosing.cc` (Saat Kembali ke Tempat Lama):**
+   - Menggunakan kamus visual **`DBoW2` (`ORBvoc.txt`)** untuk mengenali apakah kamera pernah melihat ruangan ini sebelumnya.
+   - Jika terdeteksi *loop*, memanggil **`Optimizer::OptimizeSim3()`**, **`Optimizer::OptimizeEssentialGraph()`**, dan **`Optimizer::GlobalBundleAdjustment()`** (di `Optimizer.cc`) untuk "menjahit" seluruh lintasan dari awal sampai akhir agar drift kumulatif hilang.
+
+*(Catatan praktis kompilasi: Karena `Optimizer.cc` (~5.400 baris) menginstansiasi banyak template matriks `Eigen3` + `g2o` untuk 6 fungsi optimasi di atas, GCC 11 di ARM64 sempat memakai >4 GB RAM saat `-O3`; itulah mengapa kita mengompilasi `Optimizer.cc` memakai `-O2 --param ggc-min-expand=10 --param ggc-min-heapsize=32768` seperti dicatat di [`changes.md`](changes.md).)*
 
 ---
 
 ## 6. Hasil Nyata yang Sudah Terverifikasi di Papan Kria KR260
 
-Semua angka di bawah ini adalah **pengukuran langsung** (bukan perkiraan):
+Semua angka di bawah ini adalah **pengukuran langsung di chip KR260** (bukan perkiraan):
 
 ### A. Verifikasi Pada Chip Asli (Kria KR260 @ `200 MHz`, `640×480`)
 - **Ekstraksi Fitur FPGA (DMA0):**
   - Mode Python DMA mentah: **`1,875 ms` median (`533,4 FPS`)**, `0` kesalahan frame (`dropped=0`, `tlast_err=False`), **100% bit-exact** (`7.952 / 7.952` titik & sidik jari sama persis dengan model golden software).
   - Mode C++ Driver (`kr260_hw_smoke --devmem` + XRT CMA): **`4,270 ms` median (`234,2 FPS`)** sudah termasuk parsing penuh `8.192` record.
+  - Di dalam `ORB-SLAM3` C++ nyata (`798` frame TUM `fr1/xyz`): **`2,73 ms` rata-rata (`366 FPS`)** (`EXT_FRAME_ID = 797`, `EXT_N_PIXELS = 307200`, `EXT_ERR = 0x0`).
 - **Pencocokan Fitur 8-Jalur (DMA1):**
-  - `100% bit-exact` dengan model ORB-SLAM3: **`69/69`** (`1,910 ms`), **`265/265`** (`2,845 ms`), dan **`310/310`** pasangan EuRoC `mh01_300_1` dalam **`3,823 ms` (`261,6 FPS`)**.
-- **Sistem PYNQ End-to-End (`kr260_vslam_demo.ipynb` @ `640×480`):**
-  - Berjalan di Jupyter KR260 rata-rata **`8,5 FPS`** (`DMA0` `~6 ms`, `DMA1` `~3 ms`, Pose OpenCV `~19 ms`, Python Prep `~86 ms`).
-  - Pada uji video penuh `dummy.mp4` (`stride=2`, `246` frame dengan auto-recovery `reseed_kf`), sistem memulihkan **`227/245` pose (`92,7%`)**, `reseed=4`, **`26.467` titik peta 3D** pada **`10,19 FPS`** — tercatat **`152,0×` lebih cepat** per frame dibandingkan model Python konvensional ([`compareHasil/hasilNew.xlsx`](compareHasil/hasilNew.xlsx)) pada 50 frame identik (`6,10 dtk` vs `927,13 dtk`), dengan kecocokan fitur mentah `99,93%` (`1.119,9` vs `1.120,7`).
-- **Uji Akurasi Resmi Dataset `640×480` TUM RGB-D (`freiburg1_xyz`, `798` frame):**
-  - **`794/797` `accepted` + `3` `low_disp` (`100%` terlacak, `0` frame hilang)**, selisih langkah per frame **RPE RMSE `9,79 mm` & `0,721°`** (`0,499°` median), serta **Sim(3) ATE RMSE `0,1512 m`** (`1,89%` dari lintasan `8,011 m`) pada **`5,27 FPS`** (`PL_match` tetap **`2,71 ms`** meski fitur mentah mencapai `~6.000` titik/frame).
+  - `100% bit-exact` dengan model ORB-SLAM3: **`69/69`** (`1,910 ms`), **`265/265`** (`2,845 ms`), **`310/310`** pasangan EuRoC `mh01_300_1` (`3,823 ms`, `261,6 FPS`), serta **`2,99 ms/call`** (`5000×5000 → 847` cocok) saat inisialisasi `ORB-SLAM3` di TUM `fr1/xyz`.
+- **Tahap 1 — Sistem PYNQ End-to-End (`sw/host/`):**
+  - Pada video penuh `dummy.mp4` (`stride=2`, `246` frame dengan auto-recovery `reseed_kf`), sistem memulihkan **`227/245` pose (`92,7%`)**, `reseed=4`, **`26.467` titik peta 3D** pada **`10,19 FPS`** — tercatat **`152,0×` lebih cepat** dibandingkan Python konvensional ([`compareHasil/hasilNew.xlsx`](compareHasil/hasilNew.xlsx)) pada 50 frame identik (`6,10 dtk` vs `927,13 dtk`), dengan kecocokan fitur mentah `99,93%`.
+  - Pada TUM RGB-D `freiburg1_xyz` (`798` frame): **`794/797` `accepted`** (`0` hilang), **RPE RMSE `9,79 mm` & `0,721°`**, **Sim(3) ATE RMSE `15,12 cm` (`0,1512 m`)** pada **`5,27 FPS`**.
+- **Tahap 2 — Sistem C++ `ORB-SLAM3` End-to-End pada TUM RGB-D `freiburg1_xyz` (`798` frame, Terverifikasi 12 Des 2026):**
+  - **`ORBSLAM3_CPU` (`VSLAM_USE_FPGA=0`):** `147,5 ms` med / `156,0 ms` mean (**`6,41–6,78 FPS`**), **Sim(3) ATE RMSE `0,82 cm` (`0,0082 m`)**, Max `2,79 cm`, korelasi **`r = +0,999`** (X/Y/Z, 29 KeyFrame).
+  - **`ORBSLAM3_FPGA` (`VSLAM_USE_FPGA=1`, DMA0+DMA1):** **`69,2 ms` med / `70,9 ms` mean (`14,10–14,45 FPS`, `2,20×` lebih cepat!)**, **Sim(3) ATE RMSE `1,02 cm` (`0,0102 m`, `14,8×` lebih akurat dari Tahap 1!)**, Max **`2,43 cm`** (lebih rendah dari CPU), korelasi **`r = +0,998`** (X/Y/Z, 22 KeyFrame).
 - **Kompatibilitas Kamus ORB-SLAM3 (`ORBvoc.txt`):**
   - Verifikasi silang `check_opencv_polarity.py` menunjukkan jarak Hamming median hanya **`23 / 256` bit** terhadap OpenCV asli (vs `128` acak / `233` terbalik) — artinya **siap pakai untuk DBoW2 relocalization tanpa mengubah RTL FPGA**.
 
@@ -201,12 +225,12 @@ Semua angka di bawah ini adalah **pengukuran langsung** (bukan perkiraan):
 ### Yang Sudah Jalan
 - Seluruh pipeline RTL FPGA (`vslam_pl_top`) + bitstream KR260 `200 MHz` (`vslam.bit` + `vslam.hwh`).
 - **Tahap 1 PYNQ Selesai Penuh di Chip KR260 (`sw/host/`):** driver PYNQ/UIO/Mock, runner video/dataset/kamera dengan auto-recovery `reseed_kf`, demo Jupyter (`kr260_vslam_demo.ipynb` & `kr260_live_camera.ipynb` via USB webcam `/dev/video0`), exporter `.ply`/`.mp4`, serta evaluator akurasi TUM RGB-D (`eval_tum_ate.py` & `compare_tum.py`).
-- Driver C++17 native (`sw/orbslam3/fpga_vslam_driver.cpp` dengan `XrtDmaBuf`, tanpa butuh kernel modul tambahan) sudah lulus uji chip KR260.
+- **Tahap 2 C++17 + `ORB-SLAM3` Selesai & Terverifikasi di Chip KR260 (`sw/orbslam3/`):** `ORB_SLAM3` (`mono_tum`) terintegrasi penuh dengan DMA0 + DMA1 (`EXT_FRAME_ID = 797`, `2,20×` lebih cepat di `14,1–14,5 FPS`, **ATE RMSE `1,02 cm`** pada TUM `freiburg1_xyz`), lengkap dengan backup SD card portabel (`kria_vslam_kr260.img.zst`, `5,3 GB`).
 
 ### Yang Sedang & Akan Dikerjakan
-1. **Tahap 2 (Fokus Berikutnya — Migrasi C++ `ORB_SLAM3`):** Menyelesaikan kompilasi `ORB_SLAM3` di KR260 (`JOBS=1`), mengambil baseline CPU ARM pada `freiburg1_xyz`, lalu menghubungkan `fpgaExtractToOrbSlam3()` dan `fpgaMatchSearchForInit()` agar `ORB_SLAM3` penuh (dengan *Local Bundle Adjustment* & *Loop Closure*) menghilangkan bottleneck Python `~115 ms` dan menekan *scale drift* monokular, plus node ROS 2 opsional untuk RViz2.
-2. **Opsional Tahap 1:** Kalibrasi lensa kamera USB pribadi (`calibrate_camera.py`) jika ingin memakai kamera USB dengan distorsi terkoreksi.
-3. **Tugas Paralel Tim PL:** Menyetor laporan resmi *post-route* timing/resource/daya dari Vivado untuk `vslam.bit` serta script reproduksi Block Design (`recreate_bd.tcl`).
+1. **Pengukuran Pelengkap Slide Metrik (`progress12Dec.md`):** Mengukur daya nyata di papan KR260 (`sudo xmutil platformstats -p`, target `< 5 W`), mengukur FPS *headless* tanpa beban render OpenGL Pangolin (`bUseViewer = false`), serta mengambil median 5 percobaan pada TUM `fr1/xyz`, TUM `fr1/desk`, EuRoC `MH_01_easy`, dan perbandingan 4-jalur dengan Python konvensional.
+2. **Tugas Paralel Tim PL:** Menyetor laporan resmi *post-route* timing/resource/daya dari Vivado untuk `vslam.bit` lengkap serta script reproduksi Block Design (`recreate_bd.tcl`).
+3. **Opsional Demo Lanjutan:** Ekspor pose penuh `798` frame (`CameraTrajectory.txt`) untuk viewer 3D super mulus, `dummy.mp4` Tahap 2 (`run_stage2_dummy_bench.sh`), kalibrasi lensa USB pribadi (`calibrate_camera.py`), dan node ROS 2 untuk RViz2.
 
 ### Batasan Desain yang Disengaja (Trade-Off Hardware)
 - **4 level piramida (`L0..L3`)**, bukan 8 level seperti standar ORB-SLAM3 CPU, agar muat di LUT/BRAM chip K26 tanpa mengantrekan ulang frame.

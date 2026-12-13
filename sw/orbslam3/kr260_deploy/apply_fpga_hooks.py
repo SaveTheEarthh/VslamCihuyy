@@ -118,7 +118,7 @@ def _patch_orb_extractor(ext_path: Path, check_only: bool) -> Tuple[str, str]:
     hook_body = f"""
 {_MARKER}
 #ifdef USE_KR260_FPGA
-    if (vslam_ps::isFpgaExtractEnabled() && !_image.empty() && vLappingArea.size() >= 2 && vLappingArea[0] == 0 && vLappingArea[1] == 0) {{
+    if (vslam_ps::isFpgaExtractEnabled() && !_image.empty() && vLappingArea.size() >= 2 && vLappingArea[0] == 0 && (vLappingArea[1] == 0 || vLappingArea[1] >= _image.size().width)) {{
         cv::Mat img_mat = _image.getMat();
         cv::Mat fpga_descs;
         vslam_ps::ExtractStats est;
@@ -140,7 +140,7 @@ def _patch_orb_extractor(ext_path: Path, check_only: bool) -> Tuple[str, str]:
             fpga_descs.copyTo(_descriptors.getMat());
         }}
         vslam_ps::getGlobalFpgaTelemetry().recordExtract(est.elapsed_ms, n_kept, est);
-        return n_kept;
+        return (vLappingArea[1] >= img_mat.cols) ? 0 : n_kept;
     }}
 #endif
 // KR260_FPGA_HOOK_END
