@@ -483,32 +483,33 @@ std::vector<uint8_t> serializeBufferA(const FramePacket& pkt) {
     return out;
 }
 
-// ---- OctTree Spatial Distribution (ORB-SLAM3 mirror) -----------------------
+// ---- OctTree Spatial Distribution (ORB-SLAM3 per-level mirror) -------------
 
-std::vector<KeypointRecord> distributeOctTree(
+static std::vector<size_t> distributeOctTreeLevelIndices(
     const std::vector<KeypointRecord>& in,
-    uint16_t width,
-    uint16_t height,
+    const std::vector<size_t>& level_indices,
+    float box_w,
+    float box_h,
     size_t max_features)
 {
-    if (max_features == 0 || in.size() <= max_features) {
-        return in;
+    if (max_features == 0 || level_indices.size() <= max_features) {
+        return level_indices;
     }
 
     const int n_ini = std::max(1, static_cast<int>(std::llround(
-        static_cast<double>(width) / static_cast<double>(std::max<uint16_t>(1, height)))));
-    const float h_step = static_cast<float>(width) / static_cast<float>(n_ini);
+        static_cast<double>(box_w) / static_cast<double>(std::max(1.0f, box_h)))));
+    const float h_step = box_w / static_cast<float>(n_ini);
 
     std::vector<OctNode> nodes;
     nodes.reserve(max_features + 8);
     for (int i = 0; i < n_ini; ++i) {
         const float x0 = static_cast<float>(i) * h_step;
         const float x1 = static_cast<float>(i + 1) * h_step;
-        OctNode node{x0, x1, 0.0f, static_cast<float>(height), {}};
-        for (size_t k = 0; k < in.size(); ++k) {
-            const float x = in[k].x;
+        OctNode node{x0, x1, 0.0f, box_h, {}};
+        for (size_t idx : level_indices) {
+            const float x = in[idx].x;
             if ((x >= x0 && x < x1) || (i == n_ini - 1 && x <= x1)) {
-                node.idxs.push_back(k);
+                node.idxs.push_back(idx);
             }
         }
         if (!node.idxs.empty()) {
@@ -591,15 +592,96 @@ std::vector<KeypointRecord> distributeOctTree(
         }
         kept.push_back(best);
     }
-    std::sort(kept.begin(), kept.end());
     if (kept.size() > max_features) {
         std::sort(kept.begin(), kept.end(), [&](size_t a, size_t b) {
             return in[a].score > in[b].score;
         });
         kept.resize(max_features);
-        std::sort(kept.begin(), kept.end());
+    }
+    return kept;
+}
+
+std::vector<KeypointRecord> distributeOctTree(
+    const std::vector<KeypointRecord>& in,
+    uint16_t width,
+    uint16_t height,
+    size_t max_features)
+{
+    if (max_features == 0 || in.size() <= max_features) {
+        return in;
     }
 
+    uint8_t max_lvl = 0;
+    for (const auto& kp : in) {
+        if (kp.level > max_lvl) max_lvl = kp.level;
+    }
+    const size_t n_levels = std::max<size_t>(
+        static_cast<size_t>(vslam_cfg::PYR_LEVELS),
+        static_cast<size_t>(max_lvl) + 1u);
+
+    std::vector<std::vector<size_t>> buckets(n_levels);
+    for (size_t k = 0; k < in.size(); ++k) {
+        buckets[in[k].level].push_back(k);
+    }
+
+    // Geometric level quotas matching ORB_SLAM3::ORBextractor (1 / 1.2).
+    std::vector<size_t> quota(n_levels, 0u);
+    const double factor = 1.0 / vslam_cfg::PYR_SCALE_FACTOR;
+    const double denom = 1.0 - std::pow(factor, static_cast<double>(n_levels));
+    double n_desired = (denom > 1e-9)
+        ? (static_cast<double>(max_features) * (1.0 - factor) / denom)
+        : (static_cast<double>(max_features) / static_cast<double>(n_levels));
+
+    size_t assigned = 0;
+    for (size_t L = 0; L + 1 < n_levels; ++L) {
+        const size_t q = static_cast<size_t>(std::max<long long>(0LL, std::llround(n_desired)));
+        const size_t clamped = std::min(q, max_features - assigned);
+        quota[L] = clamped;
+        assigned += clamped;
+        n_desired *= factor;
+    }
+    quota[n_levels - 1] = max_features - assigned;
+
+    // Redistribute unused quota from sparse levels to levels with surplus keypoints.
+    std::vector<size_t> alloc(n_levels, 0u);
+    size_t surplus = 0;
+    for (size_t L = 0; L < n_levels; ++L) {
+        if (buckets[L].size() <= quota[L]) {
+            alloc[L] = buckets[L].size();
+            surplus += quota[L] - buckets[L].size();
+        } else {
+            alloc[L] = quota[L];
+        }
+    }
+    while (surplus > 0) {
+        bool progressed = false;
+        for (size_t L = 0; L < n_levels && surplus > 0; ++L) {
+            if (buckets[L].size() > alloc[L]) {
+                const size_t add = std::min(surplus, buckets[L].size() - alloc[L]);
+                alloc[L] += add;
+                surplus -= add;
+                progressed = true;
+            }
+        }
+        if (!progressed) break;
+    }
+
+    std::vector<size_t> kept;
+    kept.reserve(max_features);
+    for (size_t L = 0; L < n_levels; ++L) {
+        if (buckets[L].empty() || alloc[L] == 0) continue;
+        const double scale = std::pow(vslam_cfg::PYR_SCALE_FACTOR, static_cast<double>(L));
+        float lw = std::max(1.0f, static_cast<float>(std::llround(static_cast<double>(width) / scale)));
+        float lh = std::max(1.0f, static_cast<float>(std::llround(static_cast<double>(height) / scale)));
+        for (size_t idx : buckets[L]) {
+            lw = std::max(lw, in[idx].x + 1.0f);
+            lh = std::max(lh, in[idx].y + 1.0f);
+        }
+        std::vector<size_t> lvl_kept = distributeOctTreeLevelIndices(in, buckets[L], lw, lh, alloc[L]);
+        kept.insert(kept.end(), lvl_kept.begin(), lvl_kept.end());
+    }
+
+    std::sort(kept.begin(), kept.end());
     std::vector<KeypointRecord> out;
     out.reserve(kept.size());
     for (size_t idx : kept) {

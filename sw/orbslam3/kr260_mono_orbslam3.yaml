@@ -32,7 +32,7 @@ Camera.RGB: 0
 #--------------------------------------------------------------------------------------------
 # ORB Parameters (Locked to PL Hardware Capabilities)
 #--------------------------------------------------------------------------------------------
-ORBextractor.nFeatures: 1000
+ORBextractor.nFeatures: 1200
 ORBextractor.scaleFactor: 1.2
 ORBextractor.nLevels: 4
 

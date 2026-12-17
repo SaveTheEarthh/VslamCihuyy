@@ -573,6 +573,130 @@ void test7OrbSlam3BridgeInvariants() {
     std::cout << "[PASS] Test 7: ORB_SLAM3 bridge invariants (angle round-trip & init grid mask) verified\n";
 }
 
+// ---- Test 8: Adaptive FAST Threshold Controller & Env Flags ----------------
+void test8AdaptiveFastController() {
+    unsetenv("VSLAM_USE_FPGA");
+    unsetenv("VSLAM_ADAPTIVE_THR");
+    unsetenv("VSLAM_ADAPTIVE_MIN_THR");
+    unsetenv("VSLAM_ADAPTIVE_MAX_THR");
+
+    auto f_off = vslam_ps::FpgaRuntimeFlags::fromEnv();
+    assert(!f_off.adaptive_thr);
+    assert(f_off.adaptive_min_thr == 8u && f_off.adaptive_max_thr == 20u);
+
+    setenv("VSLAM_USE_FPGA", "1", 1);
+    auto f_on = vslam_ps::FpgaRuntimeFlags::fromEnv();
+    assert(!f_on.adaptive_thr);
+
+    setenv("VSLAM_ADAPTIVE_THR", "1", 1);
+    setenv("VSLAM_ADAPTIVE_MIN_THR", "6", 1);
+    setenv("VSLAM_ADAPTIVE_MAX_THR", "40", 1);
+    auto f_ovr = vslam_ps::FpgaRuntimeFlags::fromEnv();
+    assert(f_ovr.adaptive_thr);
+    assert(f_ovr.adaptive_min_thr == 6u && f_ovr.adaptive_max_thr == 40u);
+
+    unsetenv("VSLAM_USE_FPGA");
+    unsetenv("VSLAM_ADAPTIVE_THR");
+    unsetenv("VSLAM_ADAPTIVE_MIN_THR");
+    unsetenv("VSLAM_ADAPTIVE_MAX_THR");
+
+    vslam_ps::AdaptiveFastController ctrl;
+    assert(ctrl.selectThr(20u, 8u, 20u) == 20u);
+
+    // Rescue floor: 1200 -> 420; 6000 (init 5x) -> capped at 420
+    assert(vslam_ps::AdaptiveFastController::rescueFloor(1200) == 420);
+    assert(vslam_ps::AdaptiveFastController::rescueFloor(6000) == 420);
+    assert(ctrl.shouldRetryLow(300, 1200, 20u, 8u));
+    assert(!ctrl.shouldRetryLow(700, 1200, 20u, 8u));
+    assert(!ctrl.shouldRetryLow(300, 1200, 8u, 8u));
+
+    // Stateless: overflow, high density, and low density do NOT drift cur_thr away from 20
+    vslam_ps::ExtractStats ovf{};
+    ovf.kp_ovf_mask = 0x1;
+    assert(ctrl.updateAfterFrame(7000u, 1200, 1200, ovf, 20u, 8u, 20u) == 20u);
+    assert(ctrl.ovfBumps() == 0u);
+
+    vslam_ps::ExtractStats clean{};
+    assert(ctrl.updateAfterFrame(6500u, 1200, 1200, clean, 20u, 8u, 20u) == 20u);
+    ctrl.recordRetry();
+    assert(ctrl.updateAfterFrame(300u, 250, 1200, clean, 20u, 8u, 20u) == 20u);
+    assert(ctrl.currentThr() == 20u);
+    assert(ctrl.retries() == 1u);
+
+    // Telemetry appends adaptive state cleanly
+    vslam_ps::FpgaTelemetry tel;
+    tel.recordExtract(2.1, 1100, clean);
+    tel.recordAdaptiveState(ctrl.retries(), ctrl.ovfBumps(), ctrl.currentThr());
+    const std::string sum = tel.formatSummary();
+    assert(sum.find("retries=1") != std::string::npos);
+    assert(sum.find("ovf_bumps=0") != std::string::npos);
+    assert(sum.find("last_thr=20") != std::string::npos);
+
+    std::cout << "[PASS] Test 8: AdaptiveFastController & telemetry verified\n";
+}
+
+// ---- Test 9: Per-Level Scaled OctTree Isolation & Surplus Redistribution ---
+void test9PerLevelScaledOctTree() {
+    // Sub-test A: Level-3 points in [10..360]x[10..270] (score=30) must NOT be culled
+    // by overlapping Level-0 high-score (score=100) corners in the top-left of 640x480.
+    std::vector<vslam_ps::KeypointRecord> kps;
+    for (int r = 0; r < 15; ++r) {
+        for (int c = 0; c < 20; ++c) {
+            vslam_ps::KeypointRecord kp{};
+            kp.x = 10.0f + static_cast<float>(c) * 32.0f;
+            kp.y = 10.0f + static_cast<float>(r) * 32.0f;
+            kp.level = 0u;
+            kp.score = (kp.x <= 370.0f && kp.y <= 278.0f) ? 100u : 60u;
+            kp.valid = true;
+            kps.push_back(kp);
+        }
+    }
+    for (int r = 0; r < 10; ++r) {
+        for (int c = 0; c < 15; ++c) {
+            vslam_ps::KeypointRecord kp{};
+            kp.x = 10.0f + static_cast<float>(c) * 24.5f;
+            kp.y = 10.0f + static_cast<float>(r) * 28.0f;
+            kp.level = 3u;
+            kp.score = 30u;
+            kp.valid = true;
+            kps.push_back(kp);
+        }
+    }
+
+    const auto kept = vslam_ps::distributeOctTree(kps, 640u, 480u, 120u);
+    assert(kept.size() >= 100u && kept.size() <= 120u);
+
+    size_t l3_cnt = 0, l3_br = 0, l0_br = 0;
+    for (const auto& kp : kept) {
+        if (kp.level == 3u) {
+            ++l3_cnt;
+            if (kp.x > 185.0f && kp.y > 139.0f) ++l3_br;
+        } else if (kp.level == 0u) {
+            if (kp.x > 420.0f && kp.y > 300.0f) ++l0_br;
+        }
+    }
+    assert(l3_cnt >= 15u);
+    assert(l3_br >= 3u);
+    assert(l0_br >= 5u);
+
+    // Sub-test B: Surplus redistribution when only level-0 has keypoints.
+    std::vector<vslam_ps::KeypointRecord> l0_only;
+    for (int i = 0; i < 250; ++i) {
+        vslam_ps::KeypointRecord kp{};
+        kp.x = 5.0f + static_cast<float>((i * 29) % 630);
+        kp.y = 5.0f + static_cast<float>((i * 19) % 470);
+        kp.level = 0u;
+        kp.score = static_cast<uint16_t>(20 + (i % 50));
+        kp.valid = true;
+        l0_only.push_back(kp);
+    }
+    const auto kept_l0 = vslam_ps::distributeOctTree(l0_only, 640u, 480u, 120u);
+    assert(kept_l0.size() >= 100u && kept_l0.size() <= 120u);
+
+    std::cout << "[PASS] Test 9: Per-level scaled OctTree (L3 kept=" << l3_cnt
+              << ", L3_BR=" << l3_br << ", L0_BR=" << l0_br << ") & surplus verified\n";
+}
+
 }  // namespace
 
 int main() {
@@ -584,6 +708,8 @@ int main() {
         test5OctTree();
         test6RuntimeFlagsAndTelemetry();
         test7OrbSlam3BridgeInvariants();
+        test8AdaptiveFastController();
+        test9PerLevelScaledOctTree();
     } catch (const std::exception& e) {
         std::cerr << "EXCEPTION: " << e.what() << "\nCPP_DRIVER_TEST: FAIL\n";
         return 1;

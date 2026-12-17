@@ -6,12 +6,16 @@
 //   VSLAM_USE_FPGA=0|1          (master switch; default 0 = CPU)
 //   VSLAM_USE_FPGA_EXTRACT=0|1  (optional per-stage override for DMA0)
 //   VSLAM_USE_FPGA_MATCH=0|1    (optional per-stage override for DMA1)
+//   VSLAM_ADAPTIVE_THR=0|1      (adaptive FAST threshold; default 0 = fixed iniThFAST)
+//   VSLAM_ADAPTIVE_MIN_THR=8    (floor for adaptive FAST threshold, [5..25])
+//   VSLAM_ADAPTIVE_MAX_THR=35   (ceiling for adaptive FAST threshold, [15..60])
 //   VSLAM_FPGA_STATS=0|1        (print telemetry summary on exit)
 // ============================================================================
 #pragma once
 
 #include "fpga_vslam_driver.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <cctype>
 #include <cstdlib>
@@ -42,19 +46,43 @@ inline bool parseEnvBool(const char* raw, bool default_val) {
     return default_val;
 }
 
+inline uint8_t parseEnvU8(const char* raw, uint8_t default_val, uint8_t lo, uint8_t hi) {
+    if (!raw || !*raw) {
+        return default_val;
+    }
+    char* end = nullptr;
+    const long v = std::strtol(raw, &end, 10);
+    if (end == raw) {
+        return default_val;
+    }
+    if (v < static_cast<long>(lo)) return lo;
+    if (v > static_cast<long>(hi)) return hi;
+    return static_cast<uint8_t>(v);
+}
+
 }  // namespace detail
 
 struct FpgaRuntimeFlags {
-    bool use_extract = false;
-    bool use_match   = false;
-    bool log_stats   = false;
+    bool use_extract         = false;
+    bool use_match           = false;
+    bool log_stats           = false;
+    bool adaptive_thr        = false;
+    uint8_t adaptive_min_thr = 8u;
+    uint8_t adaptive_max_thr = vslam_cfg::FAST_THR;
 
     static FpgaRuntimeFlags fromEnv() {
         FpgaRuntimeFlags flags;
-        const bool master = detail::parseEnvBool(std::getenv("VSLAM_USE_FPGA"), false);
-        flags.use_extract = detail::parseEnvBool(std::getenv("VSLAM_USE_FPGA_EXTRACT"), master);
-        flags.use_match   = detail::parseEnvBool(std::getenv("VSLAM_USE_FPGA_MATCH"), master);
-        flags.log_stats   = detail::parseEnvBool(std::getenv("VSLAM_FPGA_STATS"), master);
+        const bool master      = detail::parseEnvBool(std::getenv("VSLAM_USE_FPGA"), false);
+        flags.use_extract      = detail::parseEnvBool(std::getenv("VSLAM_USE_FPGA_EXTRACT"), master);
+        flags.use_match        = detail::parseEnvBool(std::getenv("VSLAM_USE_FPGA_MATCH"), master);
+        flags.log_stats        = detail::parseEnvBool(std::getenv("VSLAM_FPGA_STATS"), master);
+        flags.adaptive_thr     = detail::parseEnvBool(std::getenv("VSLAM_ADAPTIVE_THR"), false);
+        flags.adaptive_min_thr = detail::parseEnvU8(std::getenv("VSLAM_ADAPTIVE_MIN_THR"), 8u, 5u, 25u);
+        flags.adaptive_max_thr = detail::parseEnvU8(
+            std::getenv("VSLAM_ADAPTIVE_MAX_THR"), vslam_cfg::FAST_THR, 15u, 60u);
+        if (flags.adaptive_max_thr < flags.adaptive_min_thr) {
+            flags.adaptive_max_thr = flags.adaptive_min_thr;
+        }
         return flags;
     }
 };
@@ -78,15 +106,27 @@ public:
         match_pairs_sum_ += static_cast<uint64_t>(n_matches > 0 ? n_matches : 0);
     }
 
+    void recordAdaptiveState(uint64_t retries, uint64_t ovf_bumps, uint8_t last_thr) {
+        std::lock_guard<std::mutex> lk(mu_);
+        adaptive_reported_ = true;
+        adaptive_retries_  = retries;
+        adaptive_ovf_bumps_ = ovf_bumps;
+        adaptive_last_thr_ = last_thr;
+    }
+
     void reset() {
         std::lock_guard<std::mutex> lk(mu_);
-        extract_calls_   = 0;
-        extract_ms_sum_  = 0.0;
-        extract_kps_sum_ = 0;
-        extract_hw_errs_ = 0;
-        match_calls_     = 0;
-        match_ms_sum_    = 0.0;
-        match_pairs_sum_ = 0;
+        extract_calls_      = 0;
+        extract_ms_sum_     = 0.0;
+        extract_kps_sum_    = 0;
+        extract_hw_errs_    = 0;
+        match_calls_        = 0;
+        match_ms_sum_       = 0.0;
+        match_pairs_sum_    = 0;
+        adaptive_reported_  = false;
+        adaptive_retries_   = 0;
+        adaptive_ovf_bumps_ = 0;
+        adaptive_last_thr_  = vslam_cfg::FAST_THR;
     }
 
     uint64_t extractCalls() const {
@@ -116,18 +156,115 @@ public:
            << " | match_calls=" << match_calls_
            << " avg_mat_ms=" << mat_avg
            << " total_init_matches=" << match_pairs_sum_;
+        if (adaptive_reported_) {
+            os << " | retries=" << adaptive_retries_
+               << " ovf_bumps=" << adaptive_ovf_bumps_
+               << " last_thr=" << static_cast<unsigned>(adaptive_last_thr_);
+        }
         return os.str();
     }
 
 private:
     mutable std::mutex mu_;
-    uint64_t extract_calls_   = 0;
-    double   extract_ms_sum_  = 0.0;
-    uint64_t extract_kps_sum_ = 0;
-    uint64_t extract_hw_errs_ = 0;
-    uint64_t match_calls_     = 0;
-    double   match_ms_sum_    = 0.0;
-    uint64_t match_pairs_sum_ = 0;
+    uint64_t extract_calls_      = 0;
+    double   extract_ms_sum_     = 0.0;
+    uint64_t extract_kps_sum_    = 0;
+    uint64_t extract_hw_errs_    = 0;
+    uint64_t match_calls_        = 0;
+    double   match_ms_sum_       = 0.0;
+    uint64_t match_pairs_sum_    = 0;
+    bool     adaptive_reported_  = false;
+    uint64_t adaptive_retries_   = 0;
+    uint64_t adaptive_ovf_bumps_ = 0;
+    uint8_t  adaptive_last_thr_  = vslam_cfg::FAST_THR;
+};
+
+/**
+ * Stateless emergency blur-rescue controller for PL `EXT_REG_THR` (0x04).
+ * Runs Pass 1 at `ini_thr` (20) for frame-to-frame repeatability and only retries
+ * at `min_thr` (8) when kept keypoints drop below the severe-blur floor.
+ */
+class AdaptiveFastController {
+public:
+    static int rescueFloor(int max_features) {
+        if (max_features <= 0) return 0;
+        return std::min((max_features * 35) / 100, 420);
+    }
+
+    uint8_t selectThr(uint8_t ini_thr, uint8_t min_thr, uint8_t max_thr) {
+        std::lock_guard<std::mutex> lk(mu_);
+        cur_thr_ = clampU8(ini_thr, min_thr, max_thr);
+        initialized_ = true;
+        return cur_thr_;
+    }
+
+    bool shouldRetryLow(int kept_kps, int max_features, uint8_t used_thr, uint8_t min_thr) const {
+        return used_thr > min_thr && kept_kps < rescueFloor(max_features);
+    }
+
+    void recordRetry() {
+        std::lock_guard<std::mutex> lk(mu_);
+        ++retries_;
+    }
+
+    uint8_t updateAfterFrame(
+        uint32_t raw_kps,
+        int kept_kps,
+        int max_features,
+        const ExtractStats& st,
+        uint8_t ini_thr,
+        uint8_t min_thr,
+        uint8_t max_thr)
+    {
+        (void)raw_kps;
+        (void)kept_kps;
+        (void)max_features;
+        (void)st;
+        std::lock_guard<std::mutex> lk(mu_);
+        cur_thr_ = clampU8(ini_thr, min_thr, max_thr);
+        initialized_ = true;
+        return cur_thr_;
+    }
+
+    uint8_t currentThr() const {
+        std::lock_guard<std::mutex> lk(mu_);
+        return cur_thr_;
+    }
+
+    uint64_t retries() const {
+        std::lock_guard<std::mutex> lk(mu_);
+        return retries_;
+    }
+
+    uint64_t ovfBumps() const {
+        std::lock_guard<std::mutex> lk(mu_);
+        return ovf_bumps_;
+    }
+
+    void reset() {
+        std::lock_guard<std::mutex> lk(mu_);
+        cur_thr_ = vslam_cfg::FAST_THR;
+        initialized_ = false;
+        retries_ = 0;
+        ovf_bumps_ = 0;
+    }
+
+private:
+    static uint8_t clampU8(uint8_t v, uint8_t lo, uint8_t hi) {
+        return std::max(lo, std::min(hi, v));
+    }
+
+    static uint8_t clampU8Int(int v, uint8_t lo, uint8_t hi) {
+        if (v < static_cast<int>(lo)) return lo;
+        if (v > static_cast<int>(hi)) return hi;
+        return static_cast<uint8_t>(v);
+    }
+
+    mutable std::mutex mu_;
+    uint8_t  cur_thr_     = vslam_cfg::FAST_THR;
+    bool     initialized_ = false;
+    uint64_t retries_     = 0;
+    uint64_t ovf_bumps_   = 0;
 };
 
 inline const FpgaRuntimeFlags& getFpgaRuntimeFlags() {
@@ -141,6 +278,15 @@ inline bool isFpgaExtractEnabled() {
 
 inline bool isFpgaMatchEnabled() {
     return getFpgaRuntimeFlags().use_match;
+}
+
+inline bool isFpgaAdaptiveThrEnabled() {
+    return getFpgaRuntimeFlags().adaptive_thr;
+}
+
+inline AdaptiveFastController& getGlobalAdaptiveFast() {
+    static AdaptiveFastController ctrl;
+    return ctrl;
 }
 
 inline FpgaTelemetry& getGlobalFpgaTelemetry() {

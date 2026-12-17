@@ -122,6 +122,12 @@ def _patch_orb_extractor(ext_path: Path, check_only: bool) -> Tuple[str, str]:
         cv::Mat img_mat = _image.getMat();
         cv::Mat fpga_descs;
         vslam_ps::ExtractStats est;
+        const auto& rt_flags = vslam_ps::getFpgaRuntimeFlags();
+        const uint8_t ini_thr = static_cast<uint8_t>(iniThFAST);
+        const uint8_t eff_min_thr =
+            (minThFAST < iniThFAST && minThFAST > 0) ? static_cast<uint8_t>(minThFAST) : rt_flags.adaptive_min_thr;
+        vslam_ps::AdaptiveFastController* af_ptr =
+            rt_flags.adaptive_thr ? &vslam_ps::getGlobalAdaptiveFast() : nullptr;
         const int n_kept = vslam_ps::fpgaExtractToOrbSlam3(
             vslam_ps::getGlobalFpgaDriver(),
             img_mat,
@@ -130,9 +136,12 @@ def _patch_orb_extractor(ext_path: Path, check_only: bool) -> Tuple[str, str]:
             nfeatures,
             _keypoints,
             fpga_descs,
-            static_cast<uint8_t>(iniThFAST),
+            ini_thr,
             true,
-            &est);
+            &est,
+            af_ptr,
+            eff_min_thr,
+            rt_flags.adaptive_max_thr);
         if (fpga_descs.empty()) {{
             _descriptors.release();
         }} else {{
@@ -140,6 +149,10 @@ def _patch_orb_extractor(ext_path: Path, check_only: bool) -> Tuple[str, str]:
             fpga_descs.copyTo(_descriptors.getMat());
         }}
         vslam_ps::getGlobalFpgaTelemetry().recordExtract(est.elapsed_ms, n_kept, est);
+        if (af_ptr != nullptr) {{
+            vslam_ps::getGlobalFpgaTelemetry().recordAdaptiveState(
+                af_ptr->retries(), af_ptr->ovfBumps(), af_ptr->currentThr());
+        }}
         return (vLappingArea[1] >= img_mat.cols) ? 0 : n_kept;
     }}
 #endif

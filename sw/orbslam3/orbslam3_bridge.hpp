@@ -9,7 +9,9 @@
 #pragma once
 
 #include "fpga_vslam_driver.hpp"
+#include "fpga_orbslam3_runtime.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <stdexcept>
@@ -50,7 +52,10 @@ inline int fpgaExtractToOrbSlam3(
     cv::Mat& out_descs,
     uint8_t fast_thr = vslam_cfg::FAST_THR,
     bool allow_resize = true,
-    ExtractStats* stats_out = nullptr)
+    ExtractStats* stats_out = nullptr,
+    AdaptiveFastController* adaptive = nullptr,
+    uint8_t min_fast_thr = 8u,
+    uint8_t max_fast_thr = 35u)
 {
     cv::Mat gray;
     if (image.channels() == 1) {
@@ -75,20 +80,71 @@ inline int fpgaExtractToOrbSlam3(
         gray = gray.clone();
     }
 
+    ExtractStats final_st{};
+    uint8_t thr1 = fast_thr;
+    uint8_t eff_min = fast_thr;
+    uint8_t eff_max = fast_thr;
+    if (adaptive != nullptr) {
+        eff_min = std::min(min_fast_thr, fast_thr);
+        eff_max = std::max(max_fast_thr, fast_thr);
+        thr1 = adaptive->selectThr(fast_thr, eff_min, eff_max);
+    }
+
     const FramePacket pkt = drv.extractFrame(
         gray.data,
         static_cast<uint16_t>(pl_w),
         static_cast<uint16_t>(pl_h),
         frame_id,
         timestamp_ns,
-        fast_thr,
-        stats_out);
+        thr1,
+        &final_st);
 
-    const std::vector<KeypointRecord> kept = distributeOctTree(
+    std::vector<KeypointRecord> kept = distributeOctTree(
         pkt.keypoints,
         pkt.header.width,
         pkt.header.height,
         static_cast<size_t>(std::max(0, max_features)));
+    uint32_t final_raw_kps = static_cast<uint32_t>(pkt.keypoints.size());
+
+    if (adaptive != nullptr &&
+        adaptive->shouldRetryLow(static_cast<int>(kept.size()), max_features, thr1, eff_min)) {
+        adaptive->recordRetry();
+        ExtractStats retry_st{};
+        const FramePacket pkt2 = drv.extractFrame(
+            gray.data,
+            static_cast<uint16_t>(pl_w),
+            static_cast<uint16_t>(pl_h),
+            frame_id,
+            timestamp_ns,
+            eff_min,
+            &retry_st);
+        std::vector<KeypointRecord> kept2 = distributeOctTree(
+            pkt2.keypoints,
+            pkt2.header.width,
+            pkt2.header.height,
+            static_cast<size_t>(std::max(0, max_features)));
+        const double total_ms = final_st.elapsed_ms + retry_st.elapsed_ms;
+        if (kept2.size() > kept.size()) {
+            kept = std::move(kept2);
+            final_raw_kps = static_cast<uint32_t>(pkt2.keypoints.size());
+            final_st = retry_st;
+        }
+        final_st.elapsed_ms = total_ms;
+    }
+
+    if (adaptive != nullptr) {
+        adaptive->updateAfterFrame(
+            final_raw_kps,
+            static_cast<int>(kept.size()),
+            max_features,
+            final_st,
+            fast_thr,
+            eff_min,
+            eff_max);
+    }
+    if (stats_out != nullptr) {
+        *stats_out = final_st;
+    }
 
     const size_t n = kept.size();
     out_kps.clear();
