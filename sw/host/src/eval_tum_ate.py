@@ -122,6 +122,21 @@ def _rot_angle_deg(r_a: np.ndarray, r_b: np.ndarray) -> float:
     return float(math.degrees(math.atan2(sin_theta, cos_theta)))
 
 
+def _make_se3(rot: np.ndarray, trans: np.ndarray) -> np.ndarray:
+    mat = np.eye(4, dtype=np.float64)
+    mat[:3, :3] = rot
+    mat[:3, 3] = trans
+    return mat
+
+
+def _inv_se3(mat: np.ndarray) -> np.ndarray:
+    inv = np.eye(4, dtype=np.float64)
+    rt = mat[:3, :3].T
+    inv[:3, :3] = rt
+    inv[:3, 3] = -rt @ mat[:3, 3]
+    return inv
+
+
 def compute_metrics(
     matches: List[Tuple[float, np.ndarray, np.ndarray, np.ndarray, np.ndarray]],
     se3_only: bool = False,
@@ -139,17 +154,19 @@ def compute_metrics(
     gt_path_m = float(np.sum(np.linalg.norm(np.diff(gt_xyz, axis=0), axis=1))) if len(gt_xyz) > 1 else 0.0
     ate_rmse = float(np.sqrt(np.mean(ate_err ** 2)))
 
+    t_gt = [_make_se3(gt_rots[k], gt_xyz[k]) for k in range(len(matches))]
+    t_est = [_make_se3(rot @ est_rots[k], est_aligned[k]) for k in range(len(matches))]
+
     rpe_trans_err: List[float] = []
     rpe_rot_err_deg: List[float] = []
     step = max(1, int(rpe_delta))
     for i in range(0, len(matches) - step):
         j = i + step
-        gt_d = gt_xyz[j] - gt_xyz[i]
-        est_d = est_aligned[j] - est_aligned[i]
-        rpe_trans_err.append(float(np.linalg.norm(gt_d - est_d)))
-        r_gt_rel = gt_rots[i].T @ gt_rots[j]
-        r_est_rel = est_rots[i].T @ est_rots[j]
-        rpe_rot_err_deg.append(_rot_angle_deg(r_gt_rel, r_est_rel))
+        q_ij = _inv_se3(t_gt[i]) @ t_gt[j]
+        p_ij = _inv_se3(t_est[i]) @ t_est[j]
+        e_ij = _inv_se3(q_ij) @ p_ij
+        rpe_trans_err.append(float(np.linalg.norm(e_ij[:3, 3])))
+        rpe_rot_err_deg.append(_rot_angle_deg(q_ij[:3, :3], p_ij[:3, :3]))
 
     rpe_t_arr = np.asarray(rpe_trans_err, dtype=np.float64)
     rpe_r_arr = np.asarray(rpe_rot_err_deg, dtype=np.float64)

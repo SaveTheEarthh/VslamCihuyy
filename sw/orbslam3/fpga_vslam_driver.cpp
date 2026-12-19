@@ -705,23 +705,45 @@ std::array<uint16_t, vslam_cfg::MATCH_LIM_LEN> buildRatioTable(float ratio) {
     return lim;
 }
 
-uint32_t packSignedQ11_8(float val) {
+bool tryPackSignedQ11_8(float val, uint32_t& out) {
     constexpr uint32_t total_bits = 1u + static_cast<uint32_t>(vslam_cfg::BUF_B_COORD_INT_BITS)
                                        + static_cast<uint32_t>(vslam_cfg::BUF_B_COORD_FRAC_BITS);
     static_assert(total_bits <= kCoordFieldBits, "Coordinate Qm.n exceeds 20-bit matcher field");
-    const float scaled = val * static_cast<float>(1 << vslam_cfg::BUF_B_COORD_FRAC_BITS);
-    const int32_t q = static_cast<int32_t>(scaled < 0.0f ? (scaled - 0.5f) : (scaled + 0.5f));
-    const int32_t lim = 1 << (kCoordFieldBits - 1u);
-    if (q < -lim || q >= lim) {
-        throw std::out_of_range("packSignedQ11_8: coordinate overflows 20-bit signed Q11.8");
+    if (!std::isfinite(val)) {
+        return false;
     }
-    return static_cast<uint32_t>(q) & ((1u << kCoordFieldBits) - 1u);
+    const double scaled = static_cast<double>(val) * static_cast<double>(1 << vslam_cfg::BUF_B_COORD_FRAC_BITS);
+    const int64_t lim = 1LL << (kCoordFieldBits - 1u);
+    if (scaled < static_cast<double>(-lim) - 0.5 || scaled >= static_cast<double>(lim) - 0.5) {
+        return false;
+    }
+    const int64_t q = static_cast<int64_t>(scaled < 0.0 ? (scaled - 0.5) : (scaled + 0.5));
+    if (q < -lim || q >= lim) {
+        return false;
+    }
+    out = static_cast<uint32_t>(static_cast<int32_t>(q)) & ((1u << kCoordFieldBits) - 1u);
+    return true;
+}
+
+uint32_t packSignedQ11_8(float val) {
+    uint32_t out = 0u;
+    if (!tryPackSignedQ11_8(val, out)) {
+        throw std::out_of_range("packSignedQ11_8: coordinate non-finite or overflows 20-bit signed Q11.8");
+    }
+    return out;
 }
 
 uint32_t packUnsignedQ12_8(float val) {
-    const float scaled = val * static_cast<float>(1 << vslam_cfg::BUF_B_COORD_FRAC_BITS);
-    const int64_t q = static_cast<int64_t>(scaled < 0.0f ? (scaled - 0.5f) : (scaled + 0.5f));
-    if (q < 0 || q >= (1LL << kCoordFieldBits)) {
+    if (!std::isfinite(val)) {
+        throw std::out_of_range("packUnsignedQ12_8: radius is non-finite");
+    }
+    const double scaled = static_cast<double>(val) * static_cast<double>(1 << vslam_cfg::BUF_B_COORD_FRAC_BITS);
+    const int64_t lim = 1LL << kCoordFieldBits;
+    if (scaled <= -0.5 || scaled >= static_cast<double>(lim) - 0.5) {
+        throw std::out_of_range("packUnsignedQ12_8: radius overflows 20-bit unsigned field");
+    }
+    const int64_t q = static_cast<int64_t>(scaled < 0.0 ? (scaled - 0.5) : (scaled + 0.5));
+    if (q < 0 || q >= lim) {
         throw std::out_of_range("packUnsignedQ12_8: radius overflows 20-bit unsigned field");
     }
     return static_cast<uint32_t>(q) & ((1u << kCoordFieldBits) - 1u);
@@ -754,6 +776,11 @@ MatcherJob packMatcherJob(
 
     for (size_t j = 0; j < train_feats.size(); ++j) {
         const auto& f = train_feats[j];
+        uint32_t qx_chk = 0u;
+        uint32_t qy_chk = 0u;
+        if (!tryPackSignedQ11_8(f.x, qx_chk) || !tryPackSignedQ11_8(f.y, qy_chk)) {
+            continue;
+        }
         int32_t cx = f.cell_x;
         int32_t cy = f.cell_y;
         if (cx < 0 || cy < 0) {
@@ -805,7 +832,8 @@ MatcherJob packMatcherJob(
 
     // Place sorted train descriptors + metadata at [lim_len .. lim_len + 5*n_train)
     for (size_t j = 0; j < train_feats.size(); ++j) {
-        const auto [cx, cy] = resolved_cells[j];
+        const int32_t cx = resolved_cells[j].first;
+        const int32_t cy = resolved_cells[j].second;
         if (cx < 0) continue;
         const int32_t pos = cell_count[static_cast<size_t>(cx * grows + cy)]++;
         job.sorted_train_indices[static_cast<size_t>(pos)] = static_cast<int32_t>(j);
@@ -815,11 +843,14 @@ MatcherJob packMatcherJob(
         for (int w = 0; w < 4; ++w) {
             job.stream_u64[base + static_cast<size_t>(w)] = readLe64(f.desc.data() + 8 * w);
         }
-        const uint64_t meta = static_cast<uint64_t>(packSignedQ11_8(f.x))
-                            | (static_cast<uint64_t>(packSignedQ11_8(f.y)) << 20)
+        uint32_t tx = 0u;
+        uint32_t ty = 0u;
+        const bool t_valid = f.valid && tryPackSignedQ11_8(f.x, tx) && tryPackSignedQ11_8(f.y, ty);
+        const uint64_t meta = static_cast<uint64_t>(tx)
+                            | (static_cast<uint64_t>(ty) << 20)
                             | (static_cast<uint64_t>(f.angle_u16) << 40)
                             | (static_cast<uint64_t>(f.level & 0x7u) << 56)
-                            | (static_cast<uint64_t>(f.valid ? 1u : 0u) << 63);
+                            | (static_cast<uint64_t>(t_valid ? 1u : 0u) << 63);
         job.stream_u64[base + 4u] = meta;
     }
 
@@ -827,16 +858,29 @@ MatcherJob packMatcherJob(
     const uint32_t rq = packUnsignedQ12_8(win_r);
     for (size_t i = 0; i < query_feats.size(); ++i) {
         const auto& q = query_feats[i];
-        bool valid = q.valid;
+        uint32_t qx = 0u;
+        uint32_t qy = 0u;
+        bool valid = q.valid && tryPackSignedQ11_8(q.x, qx) && tryPackSignedQ11_8(q.y, qy);
         uint32_t lo = 0;
         uint32_t hi = n_train;
 
-        if (grid.use_grid_ranges) {
-            const int32_t min_cx = static_cast<int32_t>(std::fmax(0.0f, std::floor((q.x - grid.min_x - win_r) * w_inv)));
-            const int32_t max_cx = static_cast<int32_t>(std::fmin(static_cast<float>(gcols - 1), std::ceil((q.x - grid.min_x + win_r) * w_inv)));
-            const int32_t min_cy = static_cast<int32_t>(std::fmax(0.0f, std::floor((q.y - grid.min_y - win_r) * h_inv)));
-            const int32_t max_cy = static_cast<int32_t>(std::fmin(static_cast<float>(grows - 1), std::ceil((q.y - grid.min_y + win_r) * h_inv)));
-            if (min_cx >= gcols || max_cx < 0 || min_cy >= grows || max_cy < 0 || max_cx < min_cx) {
+        if (valid && grid.use_grid_ranges) {
+            int32_t min_cx = static_cast<int32_t>(std::floor((q.x - grid.min_x - win_r) * w_inv));
+            int32_t max_cx = static_cast<int32_t>(std::ceil((q.x - grid.min_x + win_r) * w_inv));
+            int32_t min_cy = static_cast<int32_t>(std::floor((q.y - grid.min_y - win_r) * h_inv));
+            int32_t max_cy = static_cast<int32_t>(std::ceil((q.y - grid.min_y + win_r) * h_inv));
+            if (!grid.require_in_grid) {
+                min_cx = std::max<int32_t>(0, std::min<int32_t>(gcols - 1, min_cx));
+                max_cx = std::max<int32_t>(0, std::min<int32_t>(gcols - 1, max_cx));
+                min_cy = std::max<int32_t>(0, std::min<int32_t>(grows - 1, min_cy));
+                max_cy = std::max<int32_t>(0, std::min<int32_t>(grows - 1, max_cy));
+            } else {
+                min_cx = std::max<int32_t>(0, min_cx);
+                max_cx = std::min<int32_t>(gcols - 1, max_cx);
+                min_cy = std::max<int32_t>(0, min_cy);
+                max_cy = std::min<int32_t>(grows - 1, max_cy);
+            }
+            if (min_cx >= gcols || max_cx < 0 || min_cy >= grows || max_cy < 0 || max_cx < min_cx || max_cy < min_cy) {
                 valid = false;
                 lo = 0;
                 hi = 0;
@@ -844,6 +888,9 @@ MatcherJob packMatcherJob(
                 lo = static_cast<uint32_t>(col_start[static_cast<size_t>(min_cx)]);
                 hi = static_cast<uint32_t>(col_start[static_cast<size_t>(max_cx + 1)]);
             }
+        } else if (!valid) {
+            lo = 0;
+            hi = 0;
         }
 
         const uint8_t min_lvl = same_level_only ? q.level : q.min_level;
@@ -851,8 +898,8 @@ MatcherJob packMatcherJob(
             ? q.level
             : (q.max_level >= q.min_level ? q.max_level : static_cast<uint8_t>(vslam_cfg::PYR_LEVELS - 1));
 
-        const uint64_t m0 = static_cast<uint64_t>(packSignedQ11_8(q.x))
-                          | (static_cast<uint64_t>(packSignedQ11_8(q.y)) << 20)
+        const uint64_t m0 = static_cast<uint64_t>(qx)
+                          | (static_cast<uint64_t>(qy) << 20)
                           | (static_cast<uint64_t>(rq) << 40);
         const uint64_t m1 = static_cast<uint64_t>(q.angle_u16)
                           | (static_cast<uint64_t>(lo & 0xFFFFu) << 16)
@@ -930,6 +977,7 @@ void FpgaVslamDriver::initAndPartition() {
 
     uint8_t* base_ptr  = dma_buf_->data();
     const uint64_t base_phys = dma_buf_->physAddr();
+    checkDmaRange(base_phys, total_need, "initAndPartition");
 
     size_t off = 0;
     slice_pix_   = DmaSlice{base_ptr + off, base_phys + off, sz_pix};   off += sz_pix;
@@ -942,7 +990,8 @@ void FpgaVslamDriver::checkDmaRange(uint64_t phys, size_t nbytes, const char* wh
     if (nbytes == 0) {
         throw std::invalid_argument(std::string(who) + ": zero-byte DMA transfer");
     }
-    if (addr_32bit_only_ && (phys + nbytes) > vslam_pl::DDR_LOW_32B_LIMIT) {
+    if (addr_32bit_only_ &&
+        (phys >= vslam_pl::DDR_LOW_32B_LIMIT || nbytes > (vslam_pl::DDR_LOW_32B_LIMIT - phys))) {
         std::ostringstream oss;
         oss << who << ": physical buffer 0x" << std::hex << phys << " + 0x" << nbytes
             << " exceeds 2 GB 32-bit DDR_LOW limit";
@@ -966,6 +1015,68 @@ void FpgaVslamDriver::resetDma(IMmio& dma, const char* name) {
     dma.write32(vslam_pl::DMA_S2MM_DMASR, vslam_pl::DMA_SR_IOC_IRQ | vslam_pl::DMA_SR_ERR_IRQ);
     dma.write32(vslam_pl::DMA_MM2S_DMACR, vslam_pl::DMA_CR_RUNSTOP);
     dma.write32(vslam_pl::DMA_S2MM_DMACR, vslam_pl::DMA_CR_RUNSTOP);
+}
+
+bool FpgaVslamDriver::abortEngineAndResetDma(
+    uint32_t ctrl_reg,
+    uint32_t abort_bit,
+    uint32_t busy_mask,
+    IMmio& dma,
+    const DmaSlice& scratch_s2mm,
+    const char* dma_name,
+    bool throw_on_timeout)
+{
+    using clock = std::chrono::steady_clock;
+    const bool pl_busy = (pl_->read32(ctrl_reg) & busy_mask) != 0u;
+    if (pl_busy && scratch_s2mm.size > 0u) {
+        const uint32_t s2mm_cr = dma.read32(vslam_pl::DMA_S2MM_DMACR);
+        const uint32_t s2mm_sr = dma.read32(vslam_pl::DMA_S2MM_DMASR);
+        const bool s2mm_errored = (s2mm_sr & vslam_pl::DMA_SR_ERR_MASK) != 0u;
+        const bool s2mm_needs_arm = ((s2mm_cr & vslam_pl::DMA_CR_RUNSTOP) == 0u)
+                                 || ((s2mm_sr & (vslam_pl::DMA_SR_HALTED | vslam_pl::DMA_SR_IDLE | vslam_pl::DMA_SR_IOC_IRQ)) != 0u);
+        const uint32_t drain_bytes = static_cast<uint32_t>(std::min<size_t>(scratch_s2mm.size, 4096u));
+        auto resetAndArm = [&]() {
+            if (s2mm_errored) {
+                resetDma(dma, dma_name);
+                armS2mm(dma, scratch_s2mm, drain_bytes, dma_name);
+            } else if (s2mm_needs_arm) {
+                armS2mm(dma, scratch_s2mm, drain_bytes, dma_name);
+            }
+        };
+        if (throw_on_timeout) {
+            resetAndArm();
+        } else {
+            try {
+                resetAndArm();
+            } catch (...) {
+            }
+        }
+    }
+
+    pl_->write32(ctrl_reg, abort_bit);
+
+    bool timed_out = false;
+    const auto t0 = clock::now();
+    while ((pl_->read32(ctrl_reg) & busy_mask) != 0u) {
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(clock::now() - t0).count();
+        if (ms > static_cast<long>(timeout_ms_)) {
+            timed_out = true;
+            break;
+        }
+    }
+
+    if (throw_on_timeout) {
+        resetDma(dma, dma_name);
+        if (timed_out) {
+            throw std::runtime_error(std::string(dma_name) + ": PL abort busy timeout");
+        }
+    } else {
+        try {
+            resetDma(dma, dma_name);
+        } catch (...) {
+        }
+    }
+    return !timed_out;
 }
 
 void FpgaVslamDriver::armS2mm(IMmio& dma, const DmaSlice& dst, uint32_t max_bytes, const char* name) {
@@ -997,7 +1108,7 @@ void FpgaVslamDriver::waitMm2s(IMmio& dma, const char* name) {
             oss << name << " MM2S error DMASR=0x" << std::hex << sr;
             throw std::runtime_error(oss.str());
         }
-        if ((sr & vslam_pl::DMA_SR_IDLE) || (sr & vslam_pl::DMA_SR_IOC_IRQ)) {
+        if (sr & vslam_pl::DMA_SR_IOC_IRQ) {
             return;
         }
         const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(clock::now() - t0).count();
@@ -1017,7 +1128,7 @@ uint32_t FpgaVslamDriver::waitS2mm(IMmio& dma, const char* name) {
             oss << name << " S2MM error DMASR=0x" << std::hex << sr;
             throw std::runtime_error(oss.str());
         }
-        if ((sr & vslam_pl::DMA_SR_IDLE) || (sr & vslam_pl::DMA_SR_IOC_IRQ)) {
+        if (sr & vslam_pl::DMA_SR_IOC_IRQ) {
             dmaMemoryBarrier();
             return dma.read32(vslam_pl::DMA_S2MM_LENGTH);
         }
@@ -1050,7 +1161,8 @@ FramePacket FpgaVslamDriver::extractFrame(
     uint32_t frame_id,
     uint64_t timestamp_ns,
     uint8_t thr,
-    ExtractStats* stats_out)
+    ExtractStats* stats_out,
+    uint32_t tile_cfg)
 {
     std::lock_guard<std::mutex> lk(dma0_mtx_);
     if (gray_u8 == nullptr) {
@@ -1075,6 +1187,10 @@ FramePacket FpgaVslamDriver::extractFrame(
     pl_->write32(vslam_pl::EXT_REG_FRAME_ID, frame_id);
     pl_->write32(vslam_pl::EXT_REG_TS_LO, static_cast<uint32_t>(timestamp_ns & 0xFFFFFFFFULL));
     pl_->write32(vslam_pl::EXT_REG_TS_HI, static_cast<uint32_t>((timestamp_ns >> 32) & 0xFFFFFFFFULL));
+    if (tile_cfg != 0u || last_tile_cfg_ != 0u) {
+        pl_->write32(vslam_pl::EXT_REG_TILE_CFG, tile_cfg);
+        last_tile_cfg_ = tile_cfg;
+    }
 
     // Arm S2MM BEFORE CTRL.start and MM2S to avoid AXI4-Stream back-pressure deadlock
     const uint32_t max_rx = static_cast<uint32_t>(std::min<size_t>(vslam_cfg::MAX_BUF_A_BYTES, slice_buf_a_.size));
@@ -1099,8 +1215,14 @@ FramePacket FpgaVslamDriver::extractFrame(
             }
         }
     } catch (...) {
-        pl_->write32(vslam_pl::EXT_REG_CTRL, vslam_pl::EXT_CTRL_ABORT);
-        resetDma(*dma0_, "axi_dma_0");
+        abortEngineAndResetDma(
+            vslam_pl::EXT_REG_CTRL,
+            vslam_pl::EXT_CTRL_ABORT,
+            vslam_pl::EXT_STAT_BUSY,
+            *dma0_,
+            slice_buf_a_,
+            "axi_dma_0",
+            false);
         throw;
     }
 
@@ -1185,8 +1307,14 @@ std::vector<MatchResult> FpgaVslamDriver::matchJob(
             }
         }
     } catch (...) {
-        pl_->write32(vslam_pl::MAT_REG_CTRL, vslam_pl::MAT_CTRL_ABORT);
-        resetDma(*dma1_, "axi_dma_1");
+        abortEngineAndResetDma(
+            vslam_pl::MAT_REG_CTRL,
+            vslam_pl::MAT_CTRL_ABORT,
+            vslam_pl::MAT_STAT_BUSY,
+            *dma1_,
+            slice_match_,
+            "axi_dma_1",
+            false);
         throw;
     }
 
@@ -1225,10 +1353,30 @@ std::vector<MatchResult> FpgaVslamDriver::matchJob(
 void FpgaVslamDriver::abortAll() {
     std::lock_guard<std::mutex> lk0(dma0_mtx_);
     std::lock_guard<std::mutex> lk1(dma1_mtx_);
-    pl_->write32(vslam_pl::EXT_REG_CTRL, vslam_pl::EXT_CTRL_ABORT);
-    pl_->write32(vslam_pl::MAT_REG_CTRL, vslam_pl::MAT_CTRL_ABORT);
-    resetDma(*dma0_, "axi_dma_0");
-    resetDma(*dma1_, "axi_dma_1");
+    const bool ext_ok = abortEngineAndResetDma(
+        vslam_pl::EXT_REG_CTRL,
+        vslam_pl::EXT_CTRL_ABORT,
+        vslam_pl::EXT_STAT_BUSY,
+        *dma0_,
+        slice_buf_a_,
+        "axi_dma_0",
+        false);
+    const bool mat_ok = abortEngineAndResetDma(
+        vslam_pl::MAT_REG_CTRL,
+        vslam_pl::MAT_CTRL_ABORT,
+        vslam_pl::MAT_STAT_BUSY,
+        *dma1_,
+        slice_match_,
+        "axi_dma_1",
+        false);
+    if (!ext_ok || !mat_ok) {
+        std::ostringstream oss;
+        oss << "abortAll: PL abort busy timeout ("
+            << (!ext_ok ? "extractor" : "")
+            << ((!ext_ok && !mat_ok) ? " & " : "")
+            << (!mat_ok ? "matcher" : "") << ")";
+        throw std::runtime_error(oss.str());
+    }
 }
 
 }  // namespace vslam_ps

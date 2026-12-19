@@ -2,8 +2,8 @@
 # End-to-end Stage 2 TUM RGB-D benchmark on KR260:
 #   1. Ensures vslam.bit is programmed on PL
 #   2. Applies reversible KR260 FPGA hooks into ORB_SLAM3 (and builds if requested)
-#   3. Runs ORB_SLAM3 mono_tum in CPU mode (VSLAM_USE_FPGA=0)
-#   4. Runs ORB_SLAM3 mono_tum in FPGA mode (VSLAM_USE_FPGA=1)
+#   3. Runs ORB_SLAM3 mono_tum_kr260 in CPU mode (VSLAM_USE_FPGA=0)
+#   4. Runs ORB_SLAM3 mono_tum_kr260 in FPGA mode (VSLAM_USE_FPGA=1)
 #   5. Compares Stage 1 PYNQ + ORB_SLAM3 CPU + ORB_SLAM3 FPGA via compare_tum.py
 set -euo pipefail
 
@@ -26,7 +26,7 @@ if [[ ! -d "${TUM_DIR}" ]]; then
 fi
 
 VOC_FILE="${ORBSLAM3_DIR}/Vocabulary/ORBvoc.txt"
-MONO_BIN="${ORBSLAM3_DIR}/Examples/Monocular/mono_tum"
+MONO_BIN="${ORBSLAM3_DIR}/Examples/Monocular/mono_tum_kr260"
 
 RUN_WRAP=()
 if [[ -z "${DISPLAY:-}" ]] && command -v xvfb-run >/dev/null 2>&1; then
@@ -37,18 +37,19 @@ if [[ "${DO_BUILD}" == "1" ]]; then
     echo "[1/5] Applying reversible KR260 FPGA hooks to ${ORBSLAM3_DIR}..."
     python3 "${SCRIPT_DIR}/apply_fpga_hooks.py" --orbslam3-dir "${ORBSLAM3_DIR}" --vslam-dir "${REPO_ROOT}/sw/orbslam3"
 
-    echo "[2/5] Building ORB_SLAM3 + mono_tum (JOBS=${JOBS})..."
+    echo "[2/5] Building ORB_SLAM3 + mono_tum_kr260 (JOBS=${JOBS})..."
     cmake -S "${ORBSLAM3_DIR}" -B "${ORBSLAM3_DIR}/build" \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_PREFIX_PATH="${LOCAL_PREFIX}" \
         -DCMAKE_BUILD_RPATH="${LOCAL_PREFIX}/lib"
-    cmake --build "${ORBSLAM3_DIR}/build" --target ORB_SLAM3 mono_tum -j"${JOBS}"
+    cmake --build "${ORBSLAM3_DIR}/build" --target ORB_SLAM3 -j"${JOBS}"
+    ORBSLAM3_DIR="${ORBSLAM3_DIR}" LOCAL_PREFIX="${LOCAL_PREFIX}" bash "${SCRIPT_DIR}/build_mono_tum_kr260.sh"
 else
-    echo "[1/5]-[2/5] DO_BUILD=0: using existing mono_tum at ${MONO_BIN}"
+    echo "[1/5]-[2/5] DO_BUILD=0: using existing mono_tum_kr260 at ${MONO_BIN}"
 fi
 
 if [[ ! -x "${MONO_BIN}" ]]; then
-    echo "ERROR: mono_tum binary not found at ${MONO_BIN}" >&2
+    echo "ERROR: mono_tum_kr260 binary not found at ${MONO_BIN}" >&2
     exit 1
 fi
 
@@ -78,7 +79,14 @@ sudo bash -c "
 (
     cd "${OUT_DIR}"
     rm -f KeyFrameTrajectory.txt CameraTrajectory.txt
-    sudo VSLAM_USE_FPGA=1 VSLAM_FPGA_STATS=1 VSLAM_USE_DEVMEM=1 VSLAM_CMA_BACKEND=xrt \
+    FPGA_ENV=(VSLAM_USE_FPGA=1 VSLAM_FPGA_STATS=1 VSLAM_USE_DEVMEM=1 VSLAM_CMA_BACKEND=xrt)
+    for var in VSLAM_TILE_GATE VSLAM_TILE_THR_LO VSLAM_TILE_MAX_LO VSLAM_TILE_MAX_HI \
+               VSLAM_ADAPTIVE_THR VSLAM_ADAPTIVE_MIN_THR VSLAM_ADAPTIVE_MAX_THR; do
+        if [[ -n "${!var+x}" ]]; then
+            FPGA_ENV+=("${var}=${!var}")
+        fi
+    done
+    sudo "${FPGA_ENV[@]}" \
         LD_LIBRARY_PATH="${LOCAL_PREFIX}/lib:${LD_LIBRARY_PATH:-}" \
         "${RUN_WRAP[@]}" "${MONO_BIN}" "${VOC_FILE}" "${YAML_CFG}" "${TUM_DIR}"
     if [[ -f CameraTrajectory.txt ]]; then

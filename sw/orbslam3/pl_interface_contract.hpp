@@ -19,66 +19,76 @@
 namespace vslam_pl {
 
 // ---- Default Vivado Block Design Physical Base Addresses -------------------
-inline constexpr uint64_t DEFAULT_DMA0_BASE = 0xA0000000ULL;
-inline constexpr uint64_t DEFAULT_DMA1_BASE = 0xA0010000ULL;
-inline constexpr uint64_t DEFAULT_PL_BASE   = 0xA0020000ULL;
-inline constexpr uint64_t DDR_LOW_32B_LIMIT = 0x80000000ULL;  // 2 GB boundary for 32-bit DMA
+constexpr uint64_t DEFAULT_DMA0_BASE = 0xA0000000ULL;
+constexpr uint64_t DEFAULT_DMA1_BASE = 0xA0010000ULL;
+constexpr uint64_t DEFAULT_PL_BASE   = 0xA0020000ULL;
+constexpr uint64_t DDR_LOW_32B_LIMIT = 0x80000000ULL;  // 2 GB boundary for 32-bit DMA
 
 // ---- Extractor AXI4-Lite Register Offsets (orb_extractor_ip.sv @ +0x000) ---
-inline constexpr uint32_t EXT_REG_CTRL     = 0x000u;
-inline constexpr uint32_t EXT_REG_THR      = 0x004u;
-inline constexpr uint32_t EXT_REG_FRAME_ID = 0x008u;
-inline constexpr uint32_t EXT_REG_TS_LO    = 0x00Cu;
-inline constexpr uint32_t EXT_REG_TS_HI    = 0x010u;
-inline constexpr uint32_t EXT_REG_STATUS   = 0x014u;
-inline constexpr uint32_t EXT_REG_N_PIXELS = 0x018u;
-inline constexpr uint32_t EXT_REG_IMG_DIM  = 0x01Cu;
-inline constexpr uint32_t EXT_REG_ERR_STAT = 0x020u;
+constexpr uint32_t EXT_REG_CTRL     = 0x000u;
+constexpr uint32_t EXT_REG_THR      = 0x004u;
+constexpr uint32_t EXT_REG_FRAME_ID = 0x008u;
+constexpr uint32_t EXT_REG_TS_LO    = 0x00Cu;
+constexpr uint32_t EXT_REG_TS_HI    = 0x010u;
+constexpr uint32_t EXT_REG_STATUS   = 0x014u;
+constexpr uint32_t EXT_REG_N_PIXELS = 0x018u;
+constexpr uint32_t EXT_REG_IMG_DIM  = 0x01Cu;
+constexpr uint32_t EXT_REG_ERR_STAT = 0x020u;
+constexpr uint32_t EXT_REG_TILE_CFG = 0x024u;
 
-inline constexpr uint32_t EXT_CTRL_START     = 1u << 0;
-inline constexpr uint32_t EXT_CTRL_ABORT     = 1u << 1;
-inline constexpr uint32_t EXT_STAT_BUSY      = 1u << 0;
-inline constexpr uint32_t EXT_STAT_DONE      = 1u << 1;
-inline constexpr uint32_t EXT_STAT_KP_OVF    = 1u << 2;
-inline constexpr uint32_t EXT_STAT_ARB_OVF   = 1u << 3;
-inline constexpr uint32_t EXT_STAT_TLAST_ERR = 1u << 4;
+constexpr uint32_t EXT_CTRL_START     = 1u << 0;
+constexpr uint32_t EXT_CTRL_ABORT     = 1u << 1;
+constexpr uint32_t EXT_STAT_BUSY      = 1u << 0;
+constexpr uint32_t EXT_STAT_DONE      = 1u << 1;
+constexpr uint32_t EXT_STAT_KP_OVF    = 1u << 2;
+constexpr uint32_t EXT_STAT_ARB_OVF   = 1u << 3;
+constexpr uint32_t EXT_STAT_TLAST_ERR = 1u << 4;
+constexpr uint32_t EXT_TILE_CFG_EN    = 1u << 16;
+
+inline uint32_t packTileCfg(bool en, uint8_t max_hi, uint8_t max_lo, uint8_t thr_lo) {
+    if (!en) return 0u;
+    return EXT_TILE_CFG_EN
+         | (static_cast<uint32_t>(max_hi & 0xFu) << 12)
+         | (static_cast<uint32_t>(max_lo & 0xFu) << 8)
+         | static_cast<uint32_t>(thr_lo);
+}
 
 // ---- Matcher AXI4-Lite Register Offsets (orb_match_top.sv @ +0x100) -------
-inline constexpr uint32_t MAT_REG_CTRL      = 0x100u;
-inline constexpr uint32_t MAT_REG_N_TRAIN   = 0x104u;
-inline constexpr uint32_t MAT_REG_N_QUERY   = 0x108u;
-inline constexpr uint32_t MAT_REG_TH_DIST   = 0x10Cu;
-inline constexpr uint32_t MAT_REG_FLAGS     = 0x110u;
-inline constexpr uint32_t MAT_REG_N_MATCHES = 0x114u;
+constexpr uint32_t MAT_REG_CTRL      = 0x100u;
+constexpr uint32_t MAT_REG_N_TRAIN   = 0x104u;
+constexpr uint32_t MAT_REG_N_QUERY   = 0x108u;
+constexpr uint32_t MAT_REG_TH_DIST   = 0x10Cu;
+constexpr uint32_t MAT_REG_FLAGS     = 0x110u;
+constexpr uint32_t MAT_REG_N_MATCHES = 0x114u;
 
-inline constexpr uint32_t MAT_CTRL_START     = 1u << 0;
-inline constexpr uint32_t MAT_CTRL_ABORT     = 1u << 1;
-inline constexpr uint32_t MAT_STAT_BUSY      = 1u << 0;
-inline constexpr uint32_t MAT_STAT_DONE      = 1u << 1;
-inline constexpr uint32_t MAT_STAT_CFG_CLAMP = 1u << 2;
-inline constexpr uint32_t MAT_FLAG_ONE2ONE   = 1u << 0;
-inline constexpr uint32_t MAT_FLAG_ORIENT    = 1u << 1;
+constexpr uint32_t MAT_CTRL_START     = 1u << 0;
+constexpr uint32_t MAT_CTRL_ABORT     = 1u << 1;
+constexpr uint32_t MAT_STAT_BUSY      = 1u << 0;
+constexpr uint32_t MAT_STAT_DONE      = 1u << 1;
+constexpr uint32_t MAT_STAT_CFG_CLAMP = 1u << 2;
+constexpr uint32_t MAT_FLAG_ONE2ONE   = 1u << 0;
+constexpr uint32_t MAT_FLAG_ORIENT    = 1u << 1;
 
 // ---- Xilinx AXI DMA v7.1 Simple Mode Register Offsets (PG021) --------------
-inline constexpr uint32_t DMA_MM2S_DMACR  = 0x00u;
-inline constexpr uint32_t DMA_MM2S_DMASR  = 0x04u;
-inline constexpr uint32_t DMA_MM2S_SA     = 0x18u;
-inline constexpr uint32_t DMA_MM2S_SA_MSB = 0x1Cu;
-inline constexpr uint32_t DMA_MM2S_LENGTH = 0x28u;
+constexpr uint32_t DMA_MM2S_DMACR  = 0x00u;
+constexpr uint32_t DMA_MM2S_DMASR  = 0x04u;
+constexpr uint32_t DMA_MM2S_SA     = 0x18u;
+constexpr uint32_t DMA_MM2S_SA_MSB = 0x1Cu;
+constexpr uint32_t DMA_MM2S_LENGTH = 0x28u;
 
-inline constexpr uint32_t DMA_S2MM_DMACR  = 0x30u;
-inline constexpr uint32_t DMA_S2MM_DMASR  = 0x34u;
-inline constexpr uint32_t DMA_S2MM_DA     = 0x48u;
-inline constexpr uint32_t DMA_S2MM_DA_MSB = 0x4Cu;
-inline constexpr uint32_t DMA_S2MM_LENGTH = 0x58u;
+constexpr uint32_t DMA_S2MM_DMACR  = 0x30u;
+constexpr uint32_t DMA_S2MM_DMASR  = 0x34u;
+constexpr uint32_t DMA_S2MM_DA     = 0x48u;
+constexpr uint32_t DMA_S2MM_DA_MSB = 0x4Cu;
+constexpr uint32_t DMA_S2MM_LENGTH = 0x58u;
 
-inline constexpr uint32_t DMA_CR_RUNSTOP  = 1u << 0;
-inline constexpr uint32_t DMA_CR_RESET    = 1u << 2;
-inline constexpr uint32_t DMA_SR_HALTED   = 1u << 0;
-inline constexpr uint32_t DMA_SR_IDLE     = 1u << 1;
-inline constexpr uint32_t DMA_SR_ERR_MASK = (1u << 4) | (1u << 5) | (1u << 6);
-inline constexpr uint32_t DMA_SR_IOC_IRQ  = 1u << 12;
-inline constexpr uint32_t DMA_SR_ERR_IRQ  = 1u << 14;
+constexpr uint32_t DMA_CR_RUNSTOP  = 1u << 0;
+constexpr uint32_t DMA_CR_RESET    = 1u << 2;
+constexpr uint32_t DMA_SR_HALTED   = 1u << 0;
+constexpr uint32_t DMA_SR_IDLE     = 1u << 1;
+constexpr uint32_t DMA_SR_ERR_MASK = (1u << 4) | (1u << 5) | (1u << 6);
+constexpr uint32_t DMA_SR_IOC_IRQ  = 1u << 12;
+constexpr uint32_t DMA_SR_ERR_IRQ  = 1u << 14;
 
 // ---- Runtime Driver Configuration (overridable via env vars or CLI) --------
 struct FpgaDriverConfig {

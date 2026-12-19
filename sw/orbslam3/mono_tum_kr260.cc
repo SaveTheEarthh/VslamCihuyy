@@ -20,6 +20,7 @@
 #include <opencv2/imgcodecs/imgcodecs.hpp>
 
 #include "System.h"
+#include "fpga_orbslam3_runtime.hpp"
 
 namespace {
 
@@ -58,17 +59,16 @@ inline bool extractXYZ(const cv::Mat& p, float& x, float& y, float& z) {
 }
 
 bool checkFpgaLoadedIfEnabled() {
-    const char* use_fpga = std::getenv("VSLAM_USE_FPGA");
-    if (!use_fpga || std::strcmp(use_fpga, "1") != 0) return true;
+    if (!vslam_ps::isFpgaExtractEnabled() && !vslam_ps::isFpgaMatchEnabled()) return true;
     std::ifstream ifs("/sys/class/fpga_manager/fpga0/state");
     std::string state;
     if (!ifs.is_open() || !std::getline(ifs, state)) {
-        std::cerr << "[ERROR] VSLAM_USE_FPGA=1 but cannot read /sys/class/fpga_manager/fpga0/state.\n"
+        std::cerr << "[ERROR] FPGA mode enabled (VSLAM_USE_FPGA*) but cannot read /sys/class/fpga_manager/fpga0/state.\n"
                   << "        Load bitstream first via load_bitstream_pynq.py to avoid AXI bus freeze.\n";
         return false;
     }
     if (state.rfind("operating", 0) != 0) {
-        std::cerr << "[ERROR] VSLAM_USE_FPGA=1 but fpga0 state is '" << state << "' (expected 'operating').\n"
+        std::cerr << "[ERROR] FPGA mode enabled (VSLAM_USE_FPGA*) but fpga0 state is '" << state << "' (expected 'operating').\n"
                   << "        Run load_bitstream_pynq.py vslam.bit first!\n";
         return false;
     }

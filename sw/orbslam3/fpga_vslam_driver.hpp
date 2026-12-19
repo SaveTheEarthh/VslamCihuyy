@@ -8,6 +8,7 @@
 #include "pl_interface_contract.hpp"
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -225,10 +226,12 @@ std::vector<KeypointRecord> distributeOctTree(
 
 std::array<uint16_t, vslam_cfg::MATCH_LIM_LEN> buildRatioTable(float ratio);
 
+bool tryPackSignedQ11_8(float val, uint32_t& out);
 uint32_t packSignedQ11_8(float val);
 uint32_t packUnsignedQ12_8(float val);
 
 inline uint16_t angleU16FromDeg(float deg) {
+    if (!std::isfinite(deg)) return 0u;
     float scaled = deg * (65536.0f / 360.0f);
     int32_t v = static_cast<int32_t>(scaled < 0.0f ? (scaled - 0.5f) : (scaled + 0.5f));
     return static_cast<uint16_t>(v & 0xFFFF);
@@ -280,7 +283,8 @@ public:
         uint32_t frame_id = 0,
         uint64_t timestamp_ns = 0,
         uint8_t thr = vslam_cfg::FAST_THR,
-        ExtractStats* stats_out = nullptr);
+        ExtractStats* stats_out = nullptr,
+        uint32_t tile_cfg = 0u);
 
     std::vector<MatchResult> matchJob(
         const MatcherJob& job,
@@ -299,6 +303,14 @@ private:
     void initAndPartition();
     void checkDmaRange(uint64_t phys, size_t nbytes, const char* who) const;
     void resetDma(IMmio& dma, const char* name);
+    bool abortEngineAndResetDma(
+        uint32_t ctrl_reg,
+        uint32_t abort_bit,
+        uint32_t busy_mask,
+        IMmio& dma,
+        const DmaSlice& scratch_s2mm,
+        const char* dma_name,
+        bool throw_on_timeout);
     void armS2mm(IMmio& dma, const DmaSlice& dst, uint32_t max_bytes, const char* name);
     void startMm2s(IMmio& dma, const DmaSlice& src, uint32_t nbytes, const char* name);
     void waitMm2s(IMmio& dma, const char* name);
@@ -313,6 +325,7 @@ private:
     uint32_t timeout_ms_      = 2000u;
     uint16_t img_w_           = 0;
     uint16_t img_h_           = 0;
+    uint32_t last_tile_cfg_   = 0u;
 
     DmaSlice slice_pix_{};
     DmaSlice slice_buf_a_{};

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Stage 2 dummy.mp4 benchmark: ORB_SLAM3 mono_tum CPU (VSLAM_USE_FPGA=0) vs FPGA (VSLAM_USE_FPGA=1).
-# Requires mono_tum already built (run_stage2_tum_bench.sh first).
+# Stage 2 dummy.mp4 benchmark: ORB_SLAM3 mono_tum_kr260 CPU (VSLAM_USE_FPGA=0) vs FPGA (VSLAM_USE_FPGA=1).
+# Requires mono_tum_kr260 already built (run_stage2_tum_bench.sh first).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -20,7 +20,7 @@ FORCE_CONVERT="${FORCE_CONVERT:-0}"
 DO_LOAD_BIT="${DO_LOAD_BIT:-1}"
 
 VOC_FILE="${ORBSLAM3_DIR}/Vocabulary/ORBvoc.txt"
-MONO_BIN="${ORBSLAM3_DIR}/Examples/Monocular/mono_tum"
+MONO_BIN="${ORBSLAM3_DIR}/Examples/Monocular/mono_tum_kr260"
 
 RUN_WRAP=()
 if [[ -z "${DISPLAY:-}" ]] && command -v xvfb-run >/dev/null 2>&1; then
@@ -29,7 +29,7 @@ fi
 
 echo "[1/4] Checking inputs and converting video -> TUM sequence..."
 if [[ ! -x "${MONO_BIN}" ]]; then
-    echo "ERROR: mono_tum not built at ${MONO_BIN}. Run run_stage2_tum_bench.sh first." >&2
+    echo "ERROR: mono_tum_kr260 not built at ${MONO_BIN}. Run run_stage2_tum_bench.sh first." >&2
     exit 1
 fi
 if [[ ! -f "${VIDEO}" ]]; then
@@ -71,7 +71,14 @@ fi
 (
     cd "${OUT_DIR}"
     rm -f KeyFrameTrajectory.txt CameraTrajectory.txt
-    sudo VSLAM_USE_FPGA=1 VSLAM_FPGA_STATS=1 VSLAM_USE_DEVMEM=1 VSLAM_CMA_BACKEND=xrt \
+    FPGA_ENV=(VSLAM_USE_FPGA=1 VSLAM_FPGA_STATS=1 VSLAM_USE_DEVMEM=1 VSLAM_CMA_BACKEND=xrt)
+    for var in VSLAM_TILE_GATE VSLAM_TILE_THR_LO VSLAM_TILE_MAX_LO VSLAM_TILE_MAX_HI \
+               VSLAM_ADAPTIVE_THR VSLAM_ADAPTIVE_MIN_THR VSLAM_ADAPTIVE_MAX_THR; do
+        if [[ -n "${!var+x}" ]]; then
+            FPGA_ENV+=("${var}=${!var}")
+        fi
+    done
+    sudo "${FPGA_ENV[@]}" \
         LD_LIBRARY_PATH="${LOCAL_PREFIX}/lib:${LD_LIBRARY_PATH:-}" \
         "${RUN_WRAP[@]}" "${MONO_BIN}" "${VOC_FILE}" "${YAML_CFG}" "${TUM_DIR}" 2>&1 | tee orbslam3_fpga.log
     if [[ -f CameraTrajectory.txt ]]; then
