@@ -117,7 +117,7 @@ def extract_frame_records(img_u8: np.ndarray, fast_thr: int, pattern) -> Tuple[L
     """Run hardware-faithful ORB frontend on img_u8, returning canonical L0..L3 records."""
     pyr_rounding = "round" if CFG.PYR_ROUND else "floor"
     pyr = build_pyramid(img_u8, levels=CFG.PYR_LEVELS, rounding=pyr_rounding)
-    ori_mod = OrientationModule(n_sectors=CFG.N_SECT, rounding="paper", tan_frac_bits=CFG.ORIENT_TAN_FRAC)
+    ori_mod = OrientationModule(n_sectors=CFG.N_SECT, rounding="nearest", tan_frac_bits=CFG.ORIENT_TAN_FRAC)
 
     records: List[Dict] = []
     lvl_counts: List[int] = []

@@ -32,9 +32,11 @@ module orb_nms3x3 #(
     input  wire         rst,
     input  wire         in_valid,
     input  wire [11:0]  in_score,
+    input  wire         in_is_hi = 1'b1,
 
     output reg          out_valid,
-    output reg  [35:0]  out_kp
+    output reg  [35:0]  out_kp,
+    output reg          out_is_hi
 );
 
     // ---- stage 0 : input coordinates in the score map ----------------------
@@ -54,11 +56,15 @@ module orb_nms3x3 #(
     end
 
     // ---- line buffer: read at t, write back at t+1 -------------------------
-    reg [23:0] lb [0:MAP_W-1];
+    // Store 13-bit {is_hi, score[11:0]} per pixel so high-threshold corners
+    // are never suppressed by adjacent low-threshold corners.
+    wire [12:0] in_ent = {(in_score != 12'd0) && in_is_hi, in_score};
+
+    reg [25:0] lb [0:MAP_W-1];
 
     reg        s1_v;
-    reg [11:0] s1_pix;
-    reg [23:0] s1_old;            // rows y-2, y-1 of column cx : {y-2, y-1}
+    reg [12:0] s1_pix;
+    reg [25:0] s1_old;            // rows y-2, y-1 of column cx : {y-2, y-1}
     reg [15:0] s1_cx, s1_cy;
 
     always @(posedge clk) begin
@@ -66,18 +72,18 @@ module orb_nms3x3 #(
         else     s1_v <= in_valid;
         if (in_valid) begin
             s1_old <= lb[cx];
-            s1_pix <= in_score;
+            s1_pix <= in_ent;
             s1_cx  <= cx;
             s1_cy  <= cy;
         end
         if (s1_v)
-            lb[s1_cx] <= {s1_old[11:0], s1_pix};
+            lb[s1_cx] <= {s1_old[12:0], s1_pix};
     end
 
-    // ---- 3 columns of 36 bit, newest column on top -------------------------
-    // column c occupies [c*36 +: 36]; inside a column [35:24] is the oldest row
-    // pixel(r,c) = cols[c*36 + (2-r)*12 +: 12]   r=0 top, c=0 left
-    reg [107:0] cols;
+    // ---- 3 columns of 39 bit, newest column on top -------------------------
+    // column c occupies [c*39 +: 39]; inside a column [38:26] is the oldest row
+    // pixel(r,c) = cols[c*39 + (2-r)*13 +: 13]   r=0 top, c=0 left
+    reg [116:0] cols;
     reg         w_valid;
     reg [11:0]  w_x, w_y;
 
@@ -85,31 +91,36 @@ module orb_nms3x3 #(
         if (rst) w_valid <= 1'b0;
         else     w_valid <= s1_v && (s1_cx >= 16'd2) && (s1_cy >= 16'd2);
         if (s1_v) begin
-            cols <= {{s1_old, s1_pix}, cols[107:36]};
+            cols <= {{s1_old, s1_pix}, cols[116:39]};
             w_x  <= s1_cx[11:0] + X_OFF - 1;    // centre = (cx-1, cy-1)
             w_y  <= s1_cy[11:0] + Y_OFF - 1;
         end
     end
 
-    wire [11:0] n_ul = cols[24 +: 12];
-    wire [11:0] n_u  = cols[60 +: 12];
-    wire [11:0] n_ur = cols[96 +: 12];
-    wire [11:0] n_l  = cols[12 +: 12];
-    wire [11:0] n_c  = cols[48 +: 12];
-    wire [11:0] n_r  = cols[84 +: 12];
-    wire [11:0] n_dl = cols[0  +: 12];
-    wire [11:0] n_d  = cols[36 +: 12];
-    wire [11:0] n_dr = cols[72 +: 12];
+    wire [12:0] n_ul = cols[26  +: 13];
+    wire [12:0] n_u  = cols[65  +: 13];
+    wire [12:0] n_ur = cols[104 +: 13];
+    wire [12:0] n_l  = cols[13  +: 13];
+    wire [12:0] n_c  = cols[52  +: 13];
+    wire [12:0] n_r  = cols[91  +: 13];
+    wire [12:0] n_dl = cols[0   +: 13];
+    wire [12:0] n_d  = cols[39  +: 13];
+    wire [12:0] n_dr = cols[78  +: 13];
 
-    wire is_kp = (n_c != 12'd0) &&
+    wire is_kp = (n_c[11:0] != 12'd0) &&
                  (n_c >  n_ul) && (n_c >  n_u)  && (n_c >  n_ur) && (n_c >  n_l) &&
                  (n_c >= n_r)  && (n_c >= n_dl) && (n_c >= n_d)  && (n_c >= n_dr);
 
     // ---- stage 3 : keypoint output ------------------------------------------
     always @(posedge clk) begin
-        if (rst) out_valid <= 1'b0;
-        else     out_valid <= w_valid && is_kp;
-        out_kp <= {n_c, w_y, w_x};
+        if (rst) begin
+            out_valid <= 1'b0;
+            out_is_hi <= 1'b0;
+        end else begin
+            out_valid <= w_valid && is_kp;
+            out_is_hi <= n_c[12];
+        end
+        out_kp <= {n_c[11:0], w_y, w_x};
     end
 
 endmodule

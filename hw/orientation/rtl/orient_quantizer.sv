@@ -12,6 +12,7 @@
 // (add (* use_dsp = "no" *) to force LUT shift-add as in the paper).
 //   latency = 4 clocks:  Q0 abs/quadrant | Q1 products | Q2 compare | Q3 encode
 // -----------------------------------------------------------------------------
+`timescale 1ns/1ps
 module orient_quantizer #(
     parameter int MW     = vslam_cfg_pkg::PIX_W + 14,
     parameter int N_SECT = vslam_cfg_pkg::N_SECT,
@@ -32,6 +33,7 @@ module orient_quantizer #(
 );
 `include "orient_tan_table.svh"     // FRAC_BITS, TBL_NSECT, N_CMP, TC_W, TAN_TABLE
 
+`ifndef SYNTHESIS
     initial begin
         if (TBL_NSECT != N_SECT) begin
             $display("orient_quantizer: orient_tan_table.svh was generated for %0d sectors, N_SECT=%0d",
@@ -39,6 +41,7 @@ module orient_quantizer #(
             $finish;
         end
     end
+`endif
 
     // ---- Q0: quadrant and magnitudes -------------------------------------------
     logic [MW-1:0] a10_w, a01_w;

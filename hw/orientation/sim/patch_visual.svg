@@ -2,7 +2,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1182" height="1330" viewBox="0 0 1182 1330">
 <rect width="1182" height="1330" fill="#fff"/>
 <text x="14.0" y="30.0" font-size="20" text-anchor="start" fill="#222" font-family="'Segoe UI', Arial, sans-serif" font-weight="bold">ORB orientation module: input patch vs expected vs Verilog</text>
-<text x="14.0" y="52.0" font-size="12" text-anchor="start" fill="#444" font-family="'Segoe UI', Arial, sans-serif" font-weight="normal">37x37 window -> intensity-centroid angle, N_SECT=64, rounding=paper. Angles in the image frame: 0 deg = right, 90 deg = down.</text>
+<text x="14.0" y="52.0" font-size="12" text-anchor="start" fill="#444" font-family="'Segoe UI', Arial, sans-serif" font-weight="normal">37x37 window -> intensity-centroid angle, N_SECT=64, rounding=nearest. Angles in the image frame: 0 deg = right, 90 deg = down.</text>
 <text x="14.0" y="70.0" font-size="12" text-anchor="start" fill="#444" font-family="'Segoe UI', Arial, sans-serif" font-weight="normal">Solid arrow = quantised sector, dashed line = exact atan2 of the moments, grey ticks = sector centres, red box = window centre pixel.</text>
 <text x="14.0" y="88.0" font-size="13" text-anchor="start" fill="#1a9a5b" font-family="'Segoe UI', Arial, sans-serif" font-weight="bold">Result: 8/8 patches identical (m00, m10, m01, quadrant, sector).</text>
 <rect x="14" y="92" width="570" height="292" rx="8" fill="#f7f7f5" stroke="#ccc"/>
@@ -2511,14 +2511,14 @@
 <line x1="278" y1="508" x2="394" y2="508" stroke="#e4e4e4"/>
 <line x1="336" y1="450" x2="336" y2="566" stroke="#e4e4e4"/>
 <line x1="336" y1="508" x2="307.6" y2="556.3" stroke="#555" stroke-width="1.2" stroke-dasharray="3 3"/>
-<line x1="336" y1="508" x2="317.2" y2="547.8" stroke="#2a6fdb" stroke-width="3"/>
-<polygon points="312.9,556.8 313.1,545.9 321.3,549.7" fill="#2a6fdb"/>
+<line x1="336" y1="508" x2="313.4" y2="545.7" stroke="#2a6fdb" stroke-width="3"/>
+<polygon points="308.2,554.3 309.5,543.4 317.2,548.1" fill="#2a6fdb"/>
 <circle cx="336" cy="508" r="2.5" fill="#222"/>
 <text x="336.0" y="588.0" font-size="11" text-anchor="middle" fill="#222" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">m00 63169</text>
 <text x="336.0" y="603.0" font-size="11" text-anchor="middle" fill="#222" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">m10 160383</text>
 <text x="336.0" y="618.0" font-size="11" text-anchor="middle" fill="#222" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">m01 272995</text>
-<text x="336.0" y="633.0" font-size="11" text-anchor="middle" fill="#222" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">quadrant 0  sector 11</text>
-<text x="336.0" y="648.0" font-size="11" text-anchor="middle" fill="#222" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">angle 115.31 deg</text>
+<text x="336.0" y="633.0" font-size="11" text-anchor="middle" fill="#222" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">quadrant 0  sector 10</text>
+<text x="336.0" y="648.0" font-size="11" text-anchor="middle" fill="#222" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">angle 120.94 deg</text>
 <text x="336.0" y="663.0" font-size="11" text-anchor="middle" fill="#777" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">exact 120.43 deg</text>
 <circle cx="496" cy="508" r="58" fill="#fff" stroke="#888"/>
 <line x1="553.9" y1="510.8" x2="549.9" y2="510.6" stroke="#bbb" stroke-width="0.8"/>
@@ -2588,14 +2588,14 @@
 <line x1="438" y1="508" x2="554" y2="508" stroke="#e4e4e4"/>
 <line x1="496" y1="450" x2="496" y2="566" stroke="#e4e4e4"/>
 <line x1="496" y1="508" x2="467.6" y2="556.3" stroke="#555" stroke-width="1.2" stroke-dasharray="3 3"/>
-<line x1="496" y1="508" x2="477.2" y2="547.8" stroke="#1a9a5b" stroke-width="3"/>
-<polygon points="472.9,556.8 473.1,545.9 481.3,549.7" fill="#1a9a5b"/>
+<line x1="496" y1="508" x2="473.4" y2="545.7" stroke="#1a9a5b" stroke-width="3"/>
+<polygon points="468.2,554.3 469.5,543.4 477.2,548.1" fill="#1a9a5b"/>
 <circle cx="496" cy="508" r="2.5" fill="#222"/>
 <text x="496.0" y="588.0" font-size="11" text-anchor="middle" fill="#222" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">m00 63169</text>
 <text x="496.0" y="603.0" font-size="11" text-anchor="middle" fill="#222" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">m10 160383</text>
 <text x="496.0" y="618.0" font-size="11" text-anchor="middle" fill="#222" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">m01 272995</text>
-<text x="496.0" y="633.0" font-size="11" text-anchor="middle" fill="#222" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">quadrant 0  sector 11</text>
-<text x="496.0" y="648.0" font-size="11" text-anchor="middle" fill="#222" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">angle 115.31 deg</text>
+<text x="496.0" y="633.0" font-size="11" text-anchor="middle" fill="#222" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">quadrant 0  sector 10</text>
+<text x="496.0" y="648.0" font-size="11" text-anchor="middle" fill="#222" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">angle 120.94 deg</text>
 <text x="496.0" y="663.0" font-size="11" text-anchor="middle" fill="#777" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">exact 120.43 deg</text>
 <rect x="598" y="398" width="570" height="292" rx="8" fill="#f7f7f5" stroke="#ccc"/>
 <text x="610.0" y="420.0" font-size="14" text-anchor="start" fill="#222" font-family="'Segoe UI', Arial, sans-serif" font-weight="bold">4. Bright blob toward 200 deg</text>
@@ -3357,14 +3357,14 @@
 <line x1="862" y1="508" x2="978" y2="508" stroke="#e4e4e4"/>
 <line x1="920" y1="450" x2="920" y2="566" stroke="#e4e4e4"/>
 <line x1="920" y1="508" x2="867.5" y2="488.4" stroke="#555" stroke-width="1.2" stroke-dasharray="3 3"/>
-<line x1="920" y1="508" x2="880.2" y2="489.2" stroke="#2a6fdb" stroke-width="3"/>
-<polygon points="871.2,484.9 882.1,485.1 878.3,493.3" fill="#2a6fdb"/>
+<line x1="920" y1="508" x2="878.6" y2="493.2" stroke="#2a6fdb" stroke-width="3"/>
+<polygon points="869.2,489.8 880.1,488.9 877.1,497.4" fill="#2a6fdb"/>
 <circle cx="920" cy="508" r="2.5" fill="#222"/>
 <text x="920.0" y="588.0" font-size="11" text-anchor="middle" fill="#222" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">m00 63010</text>
 <text x="920.0" y="603.0" font-size="11" text-anchor="middle" fill="#222" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">m10 293052</text>
 <text x="920.0" y="618.0" font-size="11" text-anchor="middle" fill="#222" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">m01 -109498</text>
-<text x="920.0" y="633.0" font-size="11" text-anchor="middle" fill="#222" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">quadrant 3  sector 4</text>
-<text x="920.0" y="648.0" font-size="11" text-anchor="middle" fill="#222" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">angle 205.31 deg</text>
+<text x="920.0" y="633.0" font-size="11" text-anchor="middle" fill="#222" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">quadrant 3  sector 3</text>
+<text x="920.0" y="648.0" font-size="11" text-anchor="middle" fill="#222" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">angle 199.69 deg</text>
 <text x="920.0" y="663.0" font-size="11" text-anchor="middle" fill="#777" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">exact 200.49 deg</text>
 <circle cx="1080" cy="508" r="58" fill="#fff" stroke="#888"/>
 <line x1="1137.9" y1="510.8" x2="1133.9" y2="510.6" stroke="#bbb" stroke-width="0.8"/>
@@ -3434,14 +3434,14 @@
 <line x1="1022" y1="508" x2="1138" y2="508" stroke="#e4e4e4"/>
 <line x1="1080" y1="450" x2="1080" y2="566" stroke="#e4e4e4"/>
 <line x1="1080" y1="508" x2="1027.5" y2="488.4" stroke="#555" stroke-width="1.2" stroke-dasharray="3 3"/>
-<line x1="1080" y1="508" x2="1040.2" y2="489.2" stroke="#1a9a5b" stroke-width="3"/>
-<polygon points="1031.2,484.9 1042.1,485.1 1038.3,493.3" fill="#1a9a5b"/>
+<line x1="1080" y1="508" x2="1038.6" y2="493.2" stroke="#1a9a5b" stroke-width="3"/>
+<polygon points="1029.2,489.8 1040.1,488.9 1037.1,497.4" fill="#1a9a5b"/>
 <circle cx="1080" cy="508" r="2.5" fill="#222"/>
 <text x="1080.0" y="588.0" font-size="11" text-anchor="middle" fill="#222" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">m00 63010</text>
 <text x="1080.0" y="603.0" font-size="11" text-anchor="middle" fill="#222" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">m10 293052</text>
 <text x="1080.0" y="618.0" font-size="11" text-anchor="middle" fill="#222" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">m01 -109498</text>
-<text x="1080.0" y="633.0" font-size="11" text-anchor="middle" fill="#222" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">quadrant 3  sector 4</text>
-<text x="1080.0" y="648.0" font-size="11" text-anchor="middle" fill="#222" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">angle 205.31 deg</text>
+<text x="1080.0" y="633.0" font-size="11" text-anchor="middle" fill="#222" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">quadrant 3  sector 3</text>
+<text x="1080.0" y="648.0" font-size="11" text-anchor="middle" fill="#222" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">angle 199.69 deg</text>
 <text x="1080.0" y="663.0" font-size="11" text-anchor="middle" fill="#777" font-family="Consolas, 'DejaVu Sans Mono', Menlo, monospace" font-weight="normal">exact 200.49 deg</text>
 <rect x="14" y="704" width="570" height="292" rx="8" fill="#f7f7f5" stroke="#ccc"/>
 <text x="26.0" y="726.0" font-size="14" text-anchor="start" fill="#222" font-family="'Segoe UI', Arial, sans-serif" font-weight="bold">5. Bright blob toward 290 deg (up)</text>

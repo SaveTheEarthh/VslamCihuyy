@@ -17,6 +17,7 @@
 //   0x18 N_PIXELS  R: pixels consumed into orb_frontend_top for current/last frame
 //   0x1C IMG_DIM   R: {IMG_H[15:0], IMG_W[15:0]}
 //   0x20 ERR_STAT  R: {23'd0, tlast_err, arb_ovf_mask[3:0], kp_ovf_mask[3:0]}
+//   0x24 TILE_CFG  R/W: {15'd0, en[0], max_hi[3:0], max_lo[3:0], thr_lo[7:0]} (default 0, latched on start)
 //
 // Active-low AXI reset (`aresetn`), internally inverted for sync active-high RTL.
 // Between frames, `ST_RESET` pulses `fe_rst` cleanly without asserting `aresetn`.
@@ -91,6 +92,7 @@ module orb_extractor_ip #(
 
     // Internal registers & counters
     logic [7:0]  thr_reg, active_thr;
+    logic [31:0] tile_cfg_reg, active_tile_cfg;
     logic [31:0] frame_id_reg, active_frame_id;
     logic [31:0] ts_lo_reg, ts_hi_reg, active_ts_lo, active_ts_hi;
     logic        done_sticky;
@@ -179,6 +181,8 @@ module orb_extractor_ip #(
             state          <= ST_IDLE;
             thr_reg         <= 8'(vslam_cfg_pkg::FAST_THR);
             active_thr      <= 8'(vslam_cfg_pkg::FAST_THR);
+            tile_cfg_reg    <= 32'd0;
+            active_tile_cfg <= 32'd0;
             frame_id_reg    <= 32'd0;
             active_frame_id <= 32'd0;
             ts_lo_reg       <= 32'd0;
@@ -218,6 +222,12 @@ module orb_extractor_ip #(
                     4'h4: for (int b = 0; b < 4; b++) begin
                         if (eff_wstrb[b]) ts_hi_reg[b*8 +: 8] <= eff_wdata[b*8 +: 8];
                     end
+                    4'h9: begin
+                        if (eff_wstrb[0]) tile_cfg_reg[7:0]  <= eff_wdata[7:0];
+                        if (eff_wstrb[1]) tile_cfg_reg[15:8] <= eff_wdata[15:8];
+                        if (eff_wstrb[2]) tile_cfg_reg[16]   <= eff_wdata[16];
+                        tile_cfg_reg[31:17] <= 15'd0;
+                    end
                     default: ;
                 endcase
             end else begin
@@ -248,6 +258,7 @@ module orb_extractor_ip #(
                     4'h6:    s_axi_rdata <= pix_cnt;
                     4'h7:    s_axi_rdata <= {16'(IMG_H), 16'(IMG_W)};
                     4'h8:    s_axi_rdata <= {23'd0, tlast_err, arb_ovf_mask, kp_ovf_mask};
+                    4'h9:    s_axi_rdata <= {15'd0, tile_cfg_reg[16:0]};
                     default: s_axi_rdata <= 32'd0;
                 endcase
             end else if (s_axi_rvalid && s_axi_rready) begin
@@ -295,6 +306,7 @@ module orb_extractor_ip #(
                             short_frame     <= 1'b0;
                             flush_extra     <= 1'b0;
                             active_thr      <= thr_reg;
+                            active_tile_cfg <= tile_cfg_reg;
                             active_frame_id <= frame_id_reg;
                             active_ts_lo    <= ts_lo_reg;
                             active_ts_hi    <= ts_hi_reg;
@@ -337,7 +349,7 @@ module orb_extractor_ip #(
                     ST_DRAIN: begin
                         if (drain_cnt < 4'd14) begin
                             drain_cnt <= drain_cnt + 4'd1;
-                        end else if (!fe_busy) begin
+                        end else if (!fe_busy && !flush_extra) begin
                             last_n_dropped <= rw_n_dropped;
                             rw_frame_done  <= 1'b1;
                             state          <= ST_EMIT;
@@ -395,6 +407,7 @@ module orb_extractor_ip #(
         .in_valid      (fe_in_valid),
         .in_pixel      (fifo_pix_data),
         .thr           (active_thr),
+        .tile_cfg      (active_tile_cfg),
         .l0_g_valid    (), .l0_g_pixel (), .l0_fs_valid (), .l0_fs_score (), .l0_kp_valid (), .l0_kp_data (),
         .l1_g_valid    (), .l1_g_pixel (), .l1_fs_valid (), .l1_fs_score (), .l1_kp_valid (), .l1_kp_data (),
         .l2_g_valid    (), .l2_g_pixel (), .l2_fs_valid (), .l2_fs_score (), .l2_kp_valid (), .l2_kp_data (),

@@ -38,6 +38,7 @@ module orb_extractor_level #(
     input  wire         in_valid,
     input  wire [7:0]   in_pixel,
     input  wire [7:0]   thr,
+    input  wire [31:0]  tile_cfg = 32'd0,
 
     // Intermediate frontend streams (Q8.0 Gauss, Q12.0 FAST score, 36-bit NMS kp)
     output wire         g_valid,
@@ -91,6 +92,7 @@ module orb_extractor_level #(
         .in_valid (in_valid),
         .in_pixel (in_pixel),
         .thr      (thr),
+        .tile_cfg (tile_cfg),
         .g_valid  (g_valid),
         .g_pixel  (g_pixel),
         .fs_valid (fs_valid),

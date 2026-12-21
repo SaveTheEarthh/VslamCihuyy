@@ -26,9 +26,12 @@ module orb_fast_core (
     input  wire         in_valid,
     input  wire [391:0] win,
     input  wire [7:0]   thr,
+    input  wire         dual_en = 1'b0,
+    input  wire [7:0]   thr_lo  = 8'd0,
 
     output reg          out_valid,
-    output reg  [11:0]  out_score
+    output reg  [11:0]  out_score,
+    output reg          out_is_hi
 );
 
     // index of ring pixel i inside the flattened 7x7 window: (3+dy)*7 + (3+dx)
@@ -60,53 +63,63 @@ module orb_fast_core (
 
     wire [7:0]  ring [0:15];
     wire [7:0]  ad   [0:15];
-    wire [15:0] bri;
-    wire [15:0] dar;
+    wire [15:0] bri, dar;
+    wire [15:0] bri_lo, dar_lo;
 
     genvar i;
     generate
         for (i = 0; i < 16; i = i + 1) begin : g_ring
-            assign ring[i] = win[ring_idx(i)*8 +: 8];
-            assign bri[i]  = ({1'b0, ring[i]} > ({1'b0, p} + {1'b0, thr}));
-            assign dar[i]  = ({1'b0, p} > ({1'b0, ring[i]} + {1'b0, thr}));
-            assign ad[i]   = (ring[i] > p) ? (ring[i] - p) : (p - ring[i]);
+            assign ring[i]   = win[ring_idx(i)*8 +: 8];
+            assign bri[i]    = ({1'b0, ring[i]} > ({1'b0, p} + {1'b0, thr}));
+            assign dar[i]    = ({1'b0, p} > ({1'b0, ring[i]} + {1'b0, thr}));
+            assign bri_lo[i] = ({1'b0, ring[i]} > ({1'b0, p} + {1'b0, thr_lo}));
+            assign dar_lo[i] = ({1'b0, p} > ({1'b0, ring[i]} + {1'b0, thr_lo}));
+            assign ad[i]     = (ring[i] > p) ? (ring[i] - p) : (p - ring[i]);
         end
     endgenerate
 
     // 9 contiguous ones anywhere on the circle (wrap-around via 25-bit vector)
-    wire [24:0] bw = {bri[8:0], bri};
-    wire [24:0] dw = {dar[8:0], dar};
+    wire [24:0] bw    = {bri[8:0], bri};
+    wire [24:0] dw    = {dar[8:0], dar};
+    wire [24:0] bw_lo = {bri_lo[8:0], bri_lo};
+    wire [24:0] dw_lo = {dar_lo[8:0], dar_lo};
 
-    reg corner;
+    reg corner_hi, corner_lo;
+    wire corner = corner_hi || (dual_en && corner_lo);
     integer j;
     always @(*) begin
-        corner = 1'b0;
+        corner_hi = 1'b0;
+        corner_lo = 1'b0;
         for (j = 0; j < 16; j = j + 1) begin
             if ((&bw[j +: 9]) || (&dw[j +: 9]))
-                corner = 1'b1;
+                corner_hi = 1'b1;
+            if ((&bw_lo[j +: 9]) || (&dw_lo[j +: 9]))
+                corner_lo = 1'b1;
         end
     end
 
-    // ---- stage 1 : corner flag + 16 absolute differences -------------------
-    reg         v1, c1;
+    // ---- stage 1 : corner flags + 16 absolute differences ------------------
+    reg         v1, c1, hi1;
     reg [127:0] ad_r;
     integer m;
     always @(posedge clk) begin
         if (rst) v1 <= 1'b0;
         else     v1 <= in_valid;
-        c1 <= corner;
+        c1  <= corner;
+        hi1 <= corner_hi;
         for (m = 0; m < 16; m = m + 1)
             ad_r[m*8 +: 8] <= ad[m];
     end
 
     // ---- stage 2 : four partial sums of 4 ----------------------------------
-    reg        v2, c2;
+    reg        v2, c2, hi2;
     reg [39:0] ps_r;
     integer n;
     always @(posedge clk) begin
         if (rst) v2 <= 1'b0;
         else     v2 <= v1;
-        c2 <= c1;
+        c2  <= c1;
+        hi2 <= hi1;
         for (n = 0; n < 4; n = n + 1)
             ps_r[n*10 +: 10] <= ad_r[(4*n)*8 +: 8]     + ad_r[(4*n+1)*8 +: 8]
                               + ad_r[(4*n+2)*8 +: 8]   + ad_r[(4*n+3)*8 +: 8];
@@ -114,8 +127,13 @@ module orb_fast_core (
 
     // ---- stage 3 : final sum, zero if not a corner -------------------------
     always @(posedge clk) begin
-        if (rst) out_valid <= 1'b0;
-        else     out_valid <= v2;
+        if (rst) begin
+            out_valid <= 1'b0;
+            out_is_hi <= 1'b0;
+        end else begin
+            out_valid <= v2;
+            out_is_hi <= c2 ? hi2 : 1'b0;
+        end
         out_score <= c2 ? (ps_r[9:0] + ps_r[19:10] + ps_r[29:20] + ps_r[39:30])
                         : 12'd0;
     end

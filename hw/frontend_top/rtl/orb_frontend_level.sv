@@ -28,6 +28,7 @@ module orb_frontend_level #(
     input  wire         in_valid,
     input  wire [7:0]   in_pixel,
     input  wire [7:0]   thr,            // FAST threshold
+    input  wire [31:0]  tile_cfg = 32'd0, // {15'd0, en, max_hi[3:0], max_lo[3:0], thr_lo[7:0]}
 
     output wire         g_valid,
     output wire [7:0]   g_pixel,
@@ -42,6 +43,10 @@ module orb_frontend_level #(
     wire         win_valid;
     wire [391:0] win_data;
     wire [11:0]  win_x_unused, win_y_unused;
+    wire         fs_is_hi;
+    wire         nms_kp_valid;
+    wire [35:0]  nms_kp_data;
+    wire         nms_kp_is_hi;
 
     orb_window7 #(.IMG_W(IMG_W), .IMG_H(IMG_H)) u_win (
         .clk(clk), .rst(rst),
@@ -53,7 +58,8 @@ module orb_frontend_level #(
     orb_fast_core u_fast (
         .clk(clk), .rst(rst),
         .in_valid(win_valid), .win(win_data), .thr(thr),
-        .out_valid(fs_valid), .out_score(fs_score)
+        .dual_en(tile_cfg[16]), .thr_lo(tile_cfg[7:0]),
+        .out_valid(fs_valid), .out_score(fs_score), .out_is_hi(fs_is_hi)
     );
 
     orb_nms3x3 #(
@@ -63,8 +69,23 @@ module orb_frontend_level #(
         .Y_OFF(vslam_cfg_pkg::NMS_BORDER)
     ) u_nms (
         .clk(clk), .rst(rst),
-        .in_valid(fs_valid), .in_score(fs_score),
-        .out_valid(kp_valid), .out_kp(kp_data)
+        .in_valid(fs_valid), .in_score(fs_score), .in_is_hi(fs_is_hi),
+        .out_valid(nms_kp_valid), .out_kp(nms_kp_data), .out_is_hi(nms_kp_is_hi)
+    );
+
+    orb_tile_gate #(
+        .IMG_W(IMG_W),
+        .IMG_H(IMG_H)
+    ) u_tile_gate (
+        .clk(clk), .rst(rst),
+        .tile_en(tile_cfg[16]),
+        .max_hi(tile_cfg[15:12]),
+        .max_lo(tile_cfg[11:8]),
+        .in_valid(nms_kp_valid),
+        .in_kp(nms_kp_data),
+        .in_is_hi(nms_kp_is_hi),
+        .out_valid(kp_valid),
+        .out_kp(kp_data)
     );
 
     orb_gauss7 u_gauss (

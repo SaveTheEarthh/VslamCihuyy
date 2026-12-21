@@ -56,7 +56,7 @@ class OrientationModule:
                "nearest" comparators use tan(sector boundary) (true nearest sector).
     """
 
-    def __init__(self, n_sectors=int(CFG.N_SECT), rounding="paper", tan_frac_bits=int(CFG.ORIENT_TAN_FRAC)):
+    def __init__(self, n_sectors=int(CFG.N_SECT), rounding="nearest", tan_frac_bits=int(CFG.ORIENT_TAN_FRAC)):
         if n_sectors < 4 or n_sectors % 4:
             raise ValueError("n_sectors must be a positive multiple of 4")
         if rounding not in ("paper", "nearest"):
@@ -157,7 +157,7 @@ def check_against_brute_force(h=60, w=70, seed=0):
           f"({w}x{h} random image)\n")
 
 
-def demo_blob(n_sectors=64, rounding="paper"):
+def demo_blob(n_sectors=64, rounding="nearest"):
     """Bright Gaussian blob 9 px away from the window centre in direction phi."""
     size, c0 = 80, 40
     mod = OrientationModule(n_sectors, rounding)
@@ -179,5 +179,4 @@ def demo_blob(n_sectors=64, rounding="paper"):
 
 if __name__ == "__main__":
     check_against_brute_force()
-    demo_blob(64, "paper")
     demo_blob(64, "nearest")

@@ -47,8 +47,13 @@ module orb_match_top
 );
 
     // ------------------------------------------------------------ registers
-    logic [CNT_W-1:0]  n_train, n_query, act_n_train, act_n_query;
-    logic [DIST_W-1:0] th_dist, act_th_dist;
+    localparam logic [31:0] MAX_TRAIN_U32 = 32'(MAX_TRAIN);
+    localparam logic [31:0] MAX_QUERY_U32 = 32'(MAX_QUERY);
+    localparam logic [31:0] MAX_TH_U32    = 32'(vslam_cfg_pkg::BRIEF_BITS); // 256 (max 256b Hamming; < DIST_NONE=511)
+
+    logic [31:0]       n_train, n_query, th_dist;
+    logic [CNT_W-1:0]  act_n_train, act_n_query;
+    logic [DIST_W-1:0] act_th_dist;
     logic              one_to_one, check_orient, act_one_to_one, act_check_orient;
     logic              start, abort, busy, done, done_sticky, cfg_clamp;
     logic [15:0]       n_matches;
@@ -86,9 +91,9 @@ module orb_match_top
             wstrb_q          <= '0;
             start            <= 1'b0;
             abort            <= 1'b0;
-            n_train          <= '0;
-            n_query          <= '0;
-            th_dist          <= vslam_cfg_pkg::MATCH_TH_DIST[DIST_W-1:0];
+            n_train          <= 32'd0;
+            n_query          <= 32'd0;
+            th_dist          <= 32'(vslam_cfg_pkg::MATCH_TH_DIST);
             one_to_one       <= (vslam_cfg_pkg::MATCH_ONE_TO_ONE != 0);
             check_orient     <= (vslam_cfg_pkg::MATCH_CHECK_ORIENT != 0);
             act_n_train      <= '0;
@@ -116,17 +121,17 @@ module orb_match_top
                               end else if (eff_wdata[0] && !busy) begin
                                   start            <= 1'b1;
                                   done_sticky      <= 1'b0;
-                                  act_n_train      <= (n_train > CNT_W'(MAX_TRAIN)) ? CNT_W'(MAX_TRAIN) : n_train;
-                                  act_n_query      <= (n_query > CNT_W'(MAX_QUERY)) ? CNT_W'(MAX_QUERY) : n_query;
-                                  act_th_dist      <= th_dist;
+                                  act_n_train      <= (n_train > MAX_TRAIN_U32) ? CNT_W'(MAX_TRAIN)                  : n_train[CNT_W-1:0];
+                                  act_n_query      <= (n_query > MAX_QUERY_U32) ? CNT_W'(MAX_QUERY)                  : n_query[CNT_W-1:0];
+                                  act_th_dist      <= (th_dist > MAX_TH_U32)    ? DIST_W'(vslam_cfg_pkg::BRIEF_BITS) : th_dist[DIST_W-1:0];
                                   act_one_to_one   <= one_to_one;
                                   act_check_orient <= check_orient;
-                                  cfg_clamp        <= (n_train > CNT_W'(MAX_TRAIN)) || (n_query > CNT_W'(MAX_QUERY));
+                                  cfg_clamp        <= (n_train > MAX_TRAIN_U32) || (n_query > MAX_QUERY_U32) || (th_dist > MAX_TH_U32);
                               end
                           end
-                    4'h1: n_train <= (n_train & ~wmask[CNT_W-1:0])  | (eff_wdata[CNT_W-1:0]  & wmask[CNT_W-1:0]);
-                    4'h2: n_query <= (n_query & ~wmask[CNT_W-1:0])  | (eff_wdata[CNT_W-1:0]  & wmask[CNT_W-1:0]);
-                    4'h3: th_dist <= (th_dist & ~wmask[DIST_W-1:0]) | (eff_wdata[DIST_W-1:0] & wmask[DIST_W-1:0]);
+                    4'h1: n_train <= (n_train & ~wmask) | (eff_wdata & wmask);
+                    4'h2: n_query <= (n_query & ~wmask) | (eff_wdata & wmask);
+                    4'h3: th_dist <= (th_dist & ~wmask) | (eff_wdata & wmask);
                     4'h4: if (eff_wstrb[0]) {check_orient, one_to_one} <= eff_wdata[1:0];
                     default: ;
                 endcase
@@ -158,9 +163,9 @@ module orb_match_top
             s_axi_rvalid <= 1'b1;
             case (s_axi_araddr[5:2])
                 4'h0:    s_axi_rdata <= {29'b0, cfg_clamp, done_sticky, busy};
-                4'h1:    s_axi_rdata <= 32'(n_train);
-                4'h2:    s_axi_rdata <= 32'(n_query);
-                4'h3:    s_axi_rdata <= 32'(th_dist);
+                4'h1:    s_axi_rdata <= n_train;
+                4'h2:    s_axi_rdata <= n_query;
+                4'h3:    s_axi_rdata <= th_dist;
                 4'h4:    s_axi_rdata <= {30'b0, check_orient, one_to_one};
                 4'h5:    s_axi_rdata <= {16'b0, n_matches};
                 default: s_axi_rdata <= '0;

@@ -81,7 +81,7 @@ def table_cfg():
         m = re.search(r"N_SECT=(\d+), rounding=(\w+), frac_bits=(\d+)", txt)
         return int(m.group(1)), m.group(2), int(m.group(3))
     except (OSError, AttributeError):
-        return 64, "paper", 8
+        return 64, "nearest", 8
 
 
 # --------------------------------------------------------------------------- gen / sim

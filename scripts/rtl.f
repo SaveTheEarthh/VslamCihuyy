@@ -9,6 +9,7 @@ hw/pyramid/rtl/orb_pyramid_top.sv
 hw/fast/rtl/orb_window7.sv
 hw/fast/rtl/orb_fast_core.sv
 hw/fast/rtl/orb_nms3x3.sv
+hw/fast/rtl/orb_tile_gate.sv
 hw/gaussian/rtl/orb_gauss7.sv
 hw/frontend_top/rtl/orb_frontend_level.sv
 hw/frontend_top/rtl/orb_extractor_level.sv

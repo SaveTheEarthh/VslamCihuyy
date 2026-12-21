@@ -31,7 +31,7 @@ module tb_frontend_fixes;
     always #5 clk = ~clk;
 
     initial begin
-        #500_000;
+        #1_000_000;
         $display("TIMEOUT @%0t in tb_frontend_fixes (pass=%0d fail=%0d)", $time, pass_cnt, fail_cnt);
         $display("TB_RESULT: FAIL");
         $finish;
@@ -335,6 +335,89 @@ module tb_frontend_fixes;
         end
     endtask
 
+    // Stream a 64x64 dot4x4 frame on dut_ip and track L0 per-tile counts
+    task automatic ip_run_dot_frame(
+        input  int          bg_val,
+        input  int          dot_val,
+        input  int          do_mid_tcfg_wr,
+        input  logic [31:0] mid_tcfg,
+        output int          out_nrec,
+        output int          out_l0,
+        output int          out_t0,
+        output int          out_t1,
+        output int          out_t2,
+        output int          out_t3
+    );
+        int          b, rx_w, wait_c, got_last, mid_done, px_i, tx_i, ty_i, lv_i;
+        logic [7:0]  px_b [0:3];
+        logic [63:0] w4;
+        begin
+            out_nrec = 0; out_l0 = 0;
+            out_t0 = 0; out_t1 = 0; out_t2 = 0; out_t3 = 0;
+            ip_mrec_tready <= 1'b1;
+            ip_write(6'h00, 32'd1); // start (latches THR & TILE_CFG)
+            b = 0; rx_w = 0; wait_c = 0; got_last = 0; mid_done = 0;
+            while (!got_last && wait_c < 20000) begin
+                if (do_mid_tcfg_wr && !mid_done && b == (FBEATS / 2)) begin
+                    ip_awaddr  <= 6'h24;
+                    ip_wdata   <= mid_tcfg;
+                    ip_awvalid <= 1'b1;
+                    ip_wvalid  <= 1'b1;
+                    ip_bready  <= 1'b1;
+                    mid_done   = 1;
+                end
+                if (ip_awvalid && ip_awready) ip_awvalid <= 1'b0;
+                if (ip_wvalid  && ip_wready)  ip_wvalid  <= 1'b0;
+                if (ip_bvalid  && ip_bready)  ip_bready  <= 1'b0;
+
+                if (b < FBEATS) begin
+                    for (int k = 0; k < 4; k++) begin
+                        px_i = 4 * b + k;
+                        px_b[k] = (((px_i % IMG_W) % 4 == 0) && ((px_i / IMG_W) % 4 == 0))
+                                  ? dot_val[7:0] : bg_val[7:0];
+                    end
+                    ip_spix_tdata  <= {px_b[3], px_b[2], px_b[1], px_b[0]};
+                    ip_spix_tvalid <= 1'b1;
+                    ip_spix_tlast  <= (b == FBEATS - 1);
+                end else begin
+                    ip_spix_tvalid <= 1'b0;
+                    ip_spix_tlast  <= 1'b0;
+                end
+                @(posedge clk);
+                if (ip_spix_tvalid && ip_spix_tready) b++;
+                if (ip_mrec_tvalid && ip_mrec_tready) begin
+                    if (rx_w == 1) out_nrec = int'(ip_mrec_tdata[63:32]);
+                    if (rx_w >= 8 && ((rx_w - 8) % 5) == 4) begin
+                        w4   = ip_mrec_tdata;
+                        lv_i = int'(w4[25:24]);
+                        if (lv_i == 0) begin
+                            out_l0++;
+                            tx_i = int'(w4[5]);
+                            ty_i = int'(w4[17]);
+                            case ({ty_i[0], tx_i[0]})
+                                2'b00: out_t0++;
+                                2'b01: out_t1++;
+                                2'b10: out_t2++;
+                                default: out_t3++;
+                            endcase
+                        end
+                    end
+                    rx_w++;
+                    if (ip_mrec_tlast) got_last = 1;
+                end
+                wait_c++;
+            end
+            ip_spix_tvalid <= 1'b0;
+            ip_spix_tlast  <= 1'b0;
+            ip_awvalid <= 1'b0; ip_wvalid <= 1'b0; ip_bready <= 1'b0;
+            reg_v = 32'd1; wait_c = 0;
+            while (reg_v[0] && wait_c < 1000) begin
+                ip_read(6'h00, reg_v);
+                wait_c++;
+            end
+        end
+    endtask
+
     initial begin
         // ====================================================================
         // Check 3: kp_fifo (AW=10, 1024-deep) FWFT + bypass + wrap + flush
@@ -513,17 +596,66 @@ module tb_frontend_fixes;
         ip_read(6'h20, reg_v);
         if (reg_v[8] !== 1'b1) c_err++;
 
-        // 5c: missing TLAST on final beat -> tlast_err == 1, still completes
-        ip_send_frame(2);
-        ip_read(6'h00, reg_v);
-        wait_cyc = 0;
-        while ((reg_v[0] || !reg_v[1]) && wait_cyc < 2000) begin
+        // 5c: missing TLAST on final beat -> PL-3 holds ST_DRAIN (busy=1, done=0) while flush_extra=1
+        //     until late closing TLAST drains (5c-1) or SW abort CTRL[1] clears it (5c-2).
+        begin : g_chk5c
+            logic [31:0] err_v;
+            int          k_ex, w_ex;
+            // 5c-1: late trailing beats drain wait
+            ip_send_frame(2);
+            repeat (100) @(posedge clk);
             ip_read(6'h00, reg_v);
-            wait_cyc++;
+            ip_read(6'h20, err_v);
+            if (reg_v[0] !== 1'b1 || reg_v[1] !== 1'b0 || reg_v[4] !== 1'b1 ||
+                err_v[8] !== 1'b1 || ip_spix_tready !== 1'b1) begin
+                $display("FAIL (Check 5c-1): expected busy=1 done=0 tlast_err=1 tready=1, got CTRL=%08x ERR=%08x tready=%b",
+                         reg_v, err_v, ip_spix_tready);
+                c_err++;
+            end
+            for (k_ex = 0; k_ex < 4; k_ex++) begin
+                ip_spix_tvalid <= 1'b1;
+                ip_spix_tdata  <= 32'hDEAD_BEEF;
+                ip_spix_tlast  <= (k_ex == 3);
+                w_ex = 0;
+                @(posedge clk);
+                while (!ip_spix_tready && w_ex < 100) begin
+                    @(posedge clk);
+                    w_ex++;
+                end
+                if (!ip_spix_tready) begin
+                    $display("FAIL (Check 5c-1): late trailing beat %0d not accepted", k_ex);
+                    c_err++;
+                end
+            end
+            ip_spix_tvalid <= 1'b0;
+            ip_spix_tlast  <= 1'b0;
+            wait_cyc = 0;
+            reg_v = 32'd1;
+            while ((reg_v[0] || !reg_v[1]) && wait_cyc < 2000) begin
+                ip_read(6'h00, reg_v);
+                wait_cyc++;
+            end
+            if (reg_v[0] !== 1'b0 || reg_v[1] !== 1'b1 || reg_v[4] !== 1'b1 || ip_spix_tready !== 1'b0) begin
+                $display("FAIL (Check 5c-1): post-drain state bad CTRL=%08x tready=%b", reg_v, ip_spix_tready);
+                c_err++;
+            end
+
+            // 5c-2: permanent missing TLAST -> SW CTRL[1] abort recovery
+            ip_send_frame(2);
+            repeat (100) @(posedge clk);
+            ip_read(6'h00, reg_v);
+            if (reg_v[0] !== 1'b1 || reg_v[1] !== 1'b0 || reg_v[4] !== 1'b1) begin
+                $display("FAIL (Check 5c-2): expected busy=1 done=0 tlast_err=1 before abort, got CTRL=%08x", reg_v);
+                c_err++;
+            end
+            ip_write(6'h00, 32'd2); // SW abort
+            repeat (10) @(posedge clk);
+            ip_read(6'h00, reg_v);
+            if (reg_v[0] !== 1'b0 || reg_v[1] !== 1'b0 || reg_v[4] !== 1'b0 || ip_spix_tready !== 1'b0) begin
+                $display("FAIL (Check 5c-2): post-abort state bad CTRL=%08x tready=%b", reg_v, ip_spix_tready);
+                c_err++;
+            end
         end
-        if (reg_v[4] !== 1'b1) c_err++;
-        ip_read(6'h20, reg_v);
-        if (reg_v[8] !== 1'b1) c_err++;
 
         // 5d: oversized long frame (FBEATS + 8 beats, closing TLAST at end) -> drains all excess beats without stalling
         ip_send_frame(3);
@@ -801,7 +933,10 @@ module tb_frontend_fixes;
                     c_err++;
                 end
                 mat_read(6'h00, reg_v);
-                if (reg_v[0] !== 1'b0) c_err++;
+                if (reg_v[0] !== 1'b0) begin
+                    $display("FAIL (Check 7b): matcher still busy after abort CTRL=%08x", reg_v);
+                    c_err++;
+                end
             end
 
             // 7c completion check + 7d clamp flag: start clean run n_train=9000 -> CTRL[2]=1, then abort
@@ -816,7 +951,110 @@ module tb_frontend_fixes;
             end
             mat_write(6'h00, 32'd2); // abort
 
-            // Clean post-abort recovery run (nt=1, nq=1 -> 1 valid match output beat)
+            // 7e-1: N_TRAIN upper-bit overflow -> cfg_clamp=1 & busy=1
+            mat_write(6'h04, 32'h0001_0001);
+            mat_write(6'h08, 32'd1);
+            mat_write(6'h0C, 32'd50);
+            mat_write(6'h00, 32'd1);
+            mat_read(6'h00, reg_v);
+            if (reg_v[2] !== 1'b1 || reg_v[0] !== 1'b1) begin
+                $display("FAIL (Check 7e-1): expected cfg_clamp=1 & busy=1 for N_TRAIN=0x10001, got CTRL=%08x", reg_v);
+                c_err++;
+            end
+            mat_write(6'h00, 32'd2); // abort
+
+            // 7e-2: N_QUERY upper-bit overflow -> cfg_clamp=1 & busy=1
+            mat_write(6'h04, 32'd1);
+            mat_write(6'h08, 32'h0002_0001);
+            mat_write(6'h0C, 32'd50);
+            mat_write(6'h00, 32'd1);
+            mat_read(6'h00, reg_v);
+            if (reg_v[2] !== 1'b1 || reg_v[0] !== 1'b1) begin
+                $display("FAIL (Check 7e-2): expected cfg_clamp=1 & busy=1 for N_QUERY=0x20001, got CTRL=%08x", reg_v);
+                c_err++;
+            end
+            mat_write(6'h00, 32'd2); // abort
+
+            // 7e-3: TH_DIST upper-bit overflow (0x205=517) -> cfg_clamp=1, clamped to 256 (NOT wrapped to 5)
+            q_meta1 = {1'b1, 1'b0, 8'd0, 3'd3, 3'd0, 16'd1, 16'd0, 16'd0};
+            mat_write(6'h04, 32'd1);
+            mat_write(6'h08, 32'd1);
+            mat_write(6'h0C, 32'h0000_0205);
+            mat_write(6'h10, 32'd1);
+            mat_write(6'h00, 32'd1);
+            mat_read(6'h00, reg_v);
+            if (reg_v[2] !== 1'b1) begin
+                $display("FAIL (Check 7e-3): expected cfg_clamp=1 for TH_DIST=0x205, got CTRL=%08x", reg_v);
+                c_err++;
+            end
+            for (int k = 0; k < 257; k++) mat_send_word(64'd200);
+            mat_send_word(64'd0); mat_send_word(64'd0); mat_send_word(64'd0); mat_send_word(64'd0); mat_send_word(t_meta);
+            mat_send_word(64'h03FF); mat_send_word(64'd0); mat_send_word(64'd0); mat_send_word(64'd0); mat_send_word(q_meta0); mat_send_word(q_meta1);
+            rx_m = 0; saw_l = 0; cyc = 0;
+            while (saw_l == 0 && cyc < 2000) begin
+                @(posedge clk);
+                if (mat_m_tvalid && mat_m_tready) begin
+                    if (mat_m_tdata !== {16'd10, 16'd0}) begin
+                        $display("FAIL (Check 7e-3): expected {10,0} (clamped to 256), got %08x", mat_m_tdata);
+                        c_err++;
+                    end
+                    if (mat_m_tlast) saw_l = 1;
+                    rx_m++;
+                end
+                cyc++;
+            end
+            if (rx_m != 1 || saw_l != 1) begin
+                $display("FAIL (Check 7e-3): rx_m=%0d saw_l=%0d", rx_m, saw_l);
+                c_err++;
+            end
+            reg_v = 32'd1; cyc = 0;
+            while ((reg_v[0] || !reg_v[1]) && cyc < 50) begin
+                mat_read(6'h00, reg_v);
+                cyc++;
+            end
+            if (reg_v[0] !== 1'b0 || reg_v[1] !== 1'b1 || reg_v[2] !== 1'b1) begin
+                $display("FAIL (Check 7e-3): post-run CTRL=%08x exp busy=0 done=1 clamp=1", reg_v);
+                c_err++;
+            end
+
+            // 7e-4: TH_DIST=511 (DIST_NONE) -> cfg_clamp=1, clamped to 256 (does NOT falsely match DIST_NONE)
+            mat_write(6'h04, 32'd1);
+            mat_write(6'h08, 32'd1);
+            mat_write(6'h0C, 32'd511);
+            mat_write(6'h10, 32'd1);
+            mat_write(6'h00, 32'd1);
+            mat_read(6'h00, reg_v);
+            if (reg_v[2] !== 1'b1) begin
+                $display("FAIL (Check 7e-4): expected cfg_clamp=1 for TH_DIST=511, got CTRL=%08x", reg_v);
+                c_err++;
+            end
+            for (int k = 0; k < 257; k++) mat_send_word(64'd200);
+            mat_send_word(64'd0); mat_send_word(64'd0); mat_send_word(64'd0); mat_send_word(64'd0); mat_send_word({1'b0, t_meta[62:0]});
+            mat_send_word(64'd0); mat_send_word(64'd0); mat_send_word(64'd0); mat_send_word(64'd0); mat_send_word(q_meta0); mat_send_word(q_meta1);
+            rx_m = 0; saw_l = 0; cyc = 0;
+            while (saw_l == 0 && cyc < 2000) begin
+                @(posedge clk);
+                if (mat_m_tvalid && mat_m_tready) begin
+                    if (mat_m_tdata !== {16'd511, 16'hFFFF}) begin
+                        $display("FAIL (Check 7e-4): expected {511,FFFF}, got %08x", mat_m_tdata);
+                        c_err++;
+                    end
+                    if (mat_m_tlast) saw_l = 1;
+                    rx_m++;
+                end
+                cyc++;
+            end
+            if (rx_m != 1 || saw_l != 1) begin
+                $display("FAIL (Check 7e-4): rx_m=%0d saw_l=%0d", rx_m, saw_l);
+                c_err++;
+            end
+            mat_read(6'h14, reg_v);
+            if (reg_v !== 32'd0) begin
+                $display("FAIL (Check 7e-4): expected N_MATCHES=0, got %0d", reg_v);
+                c_err++;
+            end
+
+            // Clean post-abort recovery run (nt=1, nq=1 -> 1 valid match output beat, cfg_clamp=0)
             mat_write(6'h04, 32'd1);
             mat_write(6'h08, 32'd1);
             mat_write(6'h0C, 32'd50);
@@ -830,13 +1068,24 @@ module tb_frontend_fixes;
             while (saw_l == 0 && cyc < 2000) begin
                 @(posedge clk);
                 if (mat_m_tvalid && mat_m_tready) begin
-                    if (mat_m_tdata[15:0] !== 16'd0) c_err++;
+                    if (mat_m_tdata[15:0] !== 16'd0) begin
+                        $display("FAIL (Check 7e recovery): got %08x exp idx=0", mat_m_tdata);
+                        c_err++;
+                    end
                     if (mat_m_tlast) saw_l = 1;
                     rx_m++;
                 end
                 cyc++;
             end
-            if (rx_m != 1 || saw_l != 1) c_err++;
+            if (rx_m != 1 || saw_l != 1) begin
+                $display("FAIL (Check 7e recovery): rx_m=%0d saw_l=%0d", rx_m, saw_l);
+                c_err++;
+            end
+            mat_read(6'h00, reg_v);
+            if (reg_v[2] !== 1'b0) begin
+                $display("FAIL (Check 7e recovery): expected cfg_clamp=0 on valid run, got CTRL=%08x", reg_v);
+                c_err++;
+            end
 
             if (c_err == 0) begin
                 $display("PASS (Check 7): orb_match_top SW abort, busy cfg guard, clamp & recovery");
@@ -845,6 +1094,89 @@ module tb_frontend_fixes;
                 $display("FAIL (Check 7): matcher robustness errors=%0d", c_err);
                 fail_cnt++;
             end
+        end
+
+        // ====================================================================
+        // Check 8 (POST_FIX): EXT_REG_TILE_CFG (0x24) dual-thr & 32x32 gate
+        // ====================================================================
+        begin : g_chk8
+            int          n_dark_off, n_dark_on, l0_dark_on;
+            int          n_hi_off, l0_hi_off, n_hi_on, l0_hi_on, n_mid, l0_mid, n_recov, l0_recov;
+            int          tile_cnt [0:3];
+            logic [31:0] err_v;
+
+            c_err = 0;
+            // 8a: Reset default == 0, reserved [31:17] mask to 0
+            ip_read(6'h24, reg_v);
+            if (reg_v !== 32'd0) begin
+                $display("FAIL (Check 8a): TILE_CFG reset=%08x exp 0", reg_v);
+                c_err++;
+            end
+            ip_write(6'h24, 32'hFFFF_FFFF);
+            ip_read(6'h24, reg_v);
+            if (reg_v !== 32'h0001_FFFF) begin
+                $display("FAIL (Check 8a): TILE_CFG mask=%08x exp 0001ffff", reg_v);
+                c_err++;
+            end
+
+            // 8b: Dark-tile rescue (contrast=12: < thr_hi=20, > thr_lo=7; max_hi=4, max_lo=2)
+            ip_write(6'h04, 32'd20);
+            ip_write(6'h24, 32'd0);
+            ip_run_dot_frame(100, 112, 0, 32'd0, n_dark_off, l0_dark_on, tile_cnt[0], tile_cnt[1], tile_cnt[2], tile_cnt[3]);
+            if (n_dark_off !== 0) begin
+                $display("FAIL (Check 8b): dark frame with en=0 produced %0d recs (exp 0)", n_dark_off);
+                c_err++;
+            end
+
+            ip_write(6'h24, {15'd0, 1'b1, 4'd4, 4'd2, 8'd7});
+            ip_run_dot_frame(100, 112, 0, 32'd0, n_dark_on, l0_dark_on, tile_cnt[0], tile_cnt[1], tile_cnt[2], tile_cnt[3]);
+            ip_read(6'h20, err_v);
+            if (n_dark_on <= 0 || l0_dark_on != 8 ||
+                tile_cnt[0] > 2 || tile_cnt[1] > 2 || tile_cnt[2] > 2 || tile_cnt[3] > 2 ||
+                err_v !== 32'd0) begin
+                $display("FAIL (Check 8b): dark rescue n=%0d l0=%0d tiles=[%0d,%0d,%0d,%0d] err=%08x",
+                         n_dark_on, l0_dark_on, tile_cnt[0], tile_cnt[1], tile_cnt[2], tile_cnt[3], err_v);
+                c_err++;
+            end
+
+            // 8c: High-contrast tile cap (contrast=220: max_hi=2, max_lo=1)
+            ip_write(6'h24, 32'd0);
+            ip_run_dot_frame(20, 240, 0, 32'd0, n_hi_off, l0_hi_off, tile_cnt[0], tile_cnt[1], tile_cnt[2], tile_cnt[3]);
+            if (l0_hi_off <= 8) begin
+                $display("FAIL (Check 8c): baseline high-contrast l0=%0d expected > 8", l0_hi_off);
+                c_err++;
+            end
+
+            ip_write(6'h24, {15'd0, 1'b1, 4'd2, 4'd1, 8'd7});
+            ip_run_dot_frame(20, 240, 0, 32'd0, n_hi_on, l0_hi_on, tile_cnt[0], tile_cnt[1], tile_cnt[2], tile_cnt[3]);
+            ip_read(6'h20, err_v);
+            if (l0_hi_on >= l0_hi_off || l0_hi_on != 8 ||
+                tile_cnt[0] > 2 || tile_cnt[1] > 2 || tile_cnt[2] > 2 || tile_cnt[3] > 2 ||
+                err_v !== 32'd0) begin
+                $display("FAIL (Check 8c): tile cap n=%0d l0=%0d(base=%0d) tiles=[%0d,%0d,%0d,%0d] err=%08x",
+                         n_hi_on, l0_hi_on, l0_hi_off, tile_cnt[0], tile_cnt[1], tile_cnt[2], tile_cnt[3], err_v);
+                c_err++;
+            end
+
+            // 8d: Mid-frame TILE_CFG write isolation + disable recovery
+            ip_write(6'h24, 32'd0);
+            ip_run_dot_frame(20, 240, 1, {15'd0, 1'b1, 4'd1, 4'd0, 8'd7}, n_mid, l0_mid, tile_cnt[0], tile_cnt[1], tile_cnt[2], tile_cnt[3]);
+            ip_write(6'h24, 32'd0);
+            ip_run_dot_frame(20, 240, 0, 32'd0, n_recov, l0_recov, tile_cnt[0], tile_cnt[1], tile_cnt[2], tile_cnt[3]);
+            if (l0_mid !== l0_hi_off || l0_recov !== l0_hi_off || n_mid !== n_hi_off || n_recov !== n_hi_off) begin
+                $display("FAIL (Check 8d): mid_l0=%0d recov_l0=%0d exp=%0d", l0_mid, l0_recov, l0_hi_off);
+                c_err++;
+            end
+
+            if (c_err == 0) begin
+                $display("PASS (Check 8): EXT_REG_TILE_CFG=0x24 dark rescue (l0=%0d), cap (l0=%0d->%0d), mid-wr isolation",
+                         l0_dark_on, l0_hi_off, l0_hi_on);
+                pass_cnt++;
+            end else begin
+                $display("FAIL (Check 8): TILE_CFG errors=%0d", c_err);
+                fail_cnt++;
+            end
+            $fflush();
         end
 `endif
 

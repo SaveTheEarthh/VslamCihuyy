@@ -21,36 +21,36 @@
           "y": 22,
           "score": 546,
           "quad": 1,
-          "sector": 10,
-          "angle_deg": 59.06,
-          "desc": "f8749b7528a089723d2c2bcbce13ea2e30b78733eef444c6f8cfc1764e6bdb39"
+          "sector": 9,
+          "angle_deg": 53.44,
+          "desc": "f8649b7d28a00d723d3c2bcbce13ea7e20bd8533eeb460c6f4cfc1764c6bdb31"
         },
         {
           "x": 53,
           "y": 23,
           "score": 453,
           "quad": 1,
-          "sector": 6,
-          "angle_deg": 36.56,
-          "desc": "78a102e85836cdf931b22b1b5c7ca3a770709bb70caa41e68749dc9c68bb9959"
+          "sector": 5,
+          "angle_deg": 30.94,
+          "desc": "38e2c2f87834add930b22b9b1c7caa617070ab170caa41e69749ac9c68bbb951"
         },
         {
           "x": 77,
           "y": 23,
           "score": 784,
           "quad": 1,
-          "sector": 10,
-          "angle_deg": 59.06,
-          "desc": "f9769b7fa8a089733d3c3bcbca17fa7e31b59d338ef44056f8cfc1766e6bd939"
+          "sector": 9,
+          "angle_deg": 53.44,
+          "desc": "f9729b7da8a089723d3c3bcbce17ea7e21bd9531cefc6046f4efc5564c6bd931"
         },
         {
           "x": 81,
           "y": 24,
           "score": 462,
           "quad": 1,
-          "sector": 11,
-          "angle_deg": 64.69,
-          "desc": "f974bb7da0a08d733f3cb2cbce17a87e20b11f334efd484470cbc5766e695c3d"
+          "sector": 10,
+          "angle_deg": 59.06,
+          "desc": "f9709b7da0a08d733f34bfcbce16ea7e20b59733467c6844f8cfc5764e6b5c31"
         },
         {
           "x": 70,
@@ -66,18 +66,18 @@
           "y": 26,
           "score": 583,
           "quad": 0,
-          "sector": 4,
-          "angle_deg": 154.69,
-          "desc": "d37ef773b9a5cd733fba2bca4ad5fa2c1023ff7b2dbd9cf3f05fd56d7e7a7ebc"
+          "sector": 3,
+          "angle_deg": 160.31,
+          "desc": "d36ef733bb25ddf3bb3a23ce42d5f9bc9023df6b2dfdccb3f856dd7d7e7a7dfe"
         },
         {
           "x": 78,
           "y": 26,
           "score": 788,
           "quad": 1,
-          "sector": 10,
-          "angle_deg": 59.06,
-          "desc": "f9e6987dfcb5cdfb37362bcbc815ba7c30f0d5330eb449d3f44bc55ef07bf9b9"
+          "sector": 9,
+          "angle_deg": 53.44,
+          "desc": "f9f6886ff8a4cd7b35362bdbdc14ba6c30f0d5134eb4c9d2f54dc55efa7bf139"
         },
         {
           "x": 82,
@@ -93,81 +93,81 @@
           "y": 28,
           "score": 600,
           "quad": 0,
-          "sector": 6,
-          "angle_deg": 143.44,
-          "desc": "5ba700d04b5af1cbd1b2891611fd33836a649ebe01921daf4779ec29f9b7980a"
+          "sector": 5,
+          "angle_deg": 149.06,
+          "desc": "5ba50490435ab0c9d132c91211fd33a14a269ebc01b21daf4791e429f9b6981a"
         },
         {
           "x": 108,
           "y": 28,
           "score": 565,
           "quad": 1,
-          "sector": 3,
-          "angle_deg": 19.69,
-          "desc": "d9d9960c802a3d66ef05b8c56f172bb660920abde55e487d35ee1a74af5a4f0b"
+          "sector": 2,
+          "angle_deg": 14.06,
+          "desc": "d9f9860e80aa3d66ef05b8c5ed170e36509609bde55e483d376f0a74ad4a5f03"
         },
         {
           "x": 30,
           "y": 30,
           "score": 697,
           "quad": 0,
-          "sector": 4,
-          "angle_deg": 154.69,
-          "desc": "f356bb77b9a5cf733f6a23caead7f87820bbdd7b2afdccd6d0dfdffc7e6a5d3c"
+          "sector": 3,
+          "angle_deg": 160.31,
+          "desc": "f356bf77bd25cd73be6aa3c8ea97f8fc203bdd5b0bfdcc87d8dfdf7d6e6a553c"
         },
         {
           "x": 98,
           "y": 30,
           "score": 563,
           "quad": 1,
-          "sector": 9,
-          "angle_deg": 53.44,
-          "desc": "ce7e9f7f09804d72bd3e2bcec382e868a4b6c829a7fc44c4e496d15f1a6ac939"
+          "sector": 8,
+          "angle_deg": 47.81,
+          "desc": "cefc1e7f6b860d72fd362bcec182aa68a436c82287fc44c5e496d15f1a6ad939"
         },
         {
           "x": 111,
           "y": 30,
           "score": 537,
           "quad": 1,
-          "sector": 4,
-          "angle_deg": 25.31,
-          "desc": "1d58ba4e80a27da6ae45b8cded16ec7ee09508bbe65ae86d36ee1a34e5625309"
+          "sector": 3,
+          "angle_deg": 19.69,
+          "desc": "9d589e6d80a26de68d45b8cded36cc7ee09e08f3e65ee86535ee1a74a56a4329"
         },
         {
           "x": 43,
           "y": 31,
           "score": 417,
           "quad": 0,
-          "sector": 8,
-          "angle_deg": 132.19,
-          "desc": "c70d3706d72f7426ef4d814463df55b2848e5ecca39b2c2da8ba5b338b70e50e"
+          "sector": 7,
+          "angle_deg": 137.81,
+          "desc": "c70db706872b3424ed4d814463df55b6c68e4ccce11b0cada8ba5a3a8774e706"
         },
         {
           "x": 108,
           "y": 31,
           "score": 636,
           "quad": 1,
-          "sector": 5,
-          "angle_deg": 30.94,
-          "desc": "bde1925a8222fc26ed31b8c34c160be6e4941abc647a486d35af14744f31db0b"
+          "sector": 4,
+          "angle_deg": 25.31,
+          "desc": "bde1805ec022fd26fd25b8c36d160ff6e49408bd647a496d3fee1e74cd33db09"
         },
         {
           "x": 94,
           "y": 32,
           "score": 614,
           "quad": 0,
-          "sector": 13,
-          "angle_deg": 104.06,
-          "desc": "21728a37b8a1cd9210e60389a87c887ab4f0c113cab588c35848112c4c632279"
+          "sector": 12,
+          "angle_deg": 109.69,
+          "desc": "21708837f8a0cc9210e6038b8c7c8c6eb4f081134ab8a94359490d2c48632279"
         },
         {
           "x": 29,
           "y": 33,
           "score": 1274,
           "quad": 0,
-          "sector": 4,
-          "angle_deg": 154.69,
-          "desc": "f354bb77b9a1cd73bf7a238aea97f87820bbfd7b2abd0cc7f0dfd53c7e78dd3c"
+          "sector": 3,
+          "angle_deg": 160.31,
+          "desc": "f35cbf77bba1cdf3bd7a2388ea97f8faa03bfd5b2abdacc7f85fd73dee78553c"
         },
         {
           "x": 90,
@@ -183,18 +183,18 @@
           "y": 33,
           "score": 751,
           "quad": 1,
-          "sector": 6,
-          "angle_deg": 36.56,
-          "desc": "fba1801a8222bc67fd7198d3c8171be674a417bc647a486db7bfc672cd75d901"
+          "sector": 5,
+          "angle_deg": 30.94,
+          "desc": "b9e1801a8632fc27fd31b8d34c160fe6f4b413bc647e496db7af0670c975d909"
         },
         {
           "x": 119,
           "y": 33,
           "score": 699,
           "quad": 1,
-          "sector": 10,
-          "angle_deg": 59.06,
-          "desc": "b150fb7d94e1ae241c4db2e9ee16cc5e219d69d3eef9ea54b8ce077c4f455735"
+          "sector": 9,
+          "angle_deg": 53.44,
+          "desc": "b170fb7d94e12e301d4db2e9ee16cc7e259d6953eef96a56b8ce036c4f655735"
         },
         {
           "x": 98,
@@ -246,18 +246,18 @@
           "y": 37,
           "score": 857,
           "quad": 0,
-          "sector": 14,
-          "angle_deg": 98.44,
-          "desc": "7570ff6f80e5eea0ae75f4e9ee14e45ca7916053467eea51304f3e3445c74cbd"
+          "sector": 13,
+          "angle_deg": 104.06,
+          "desc": "7450fb6f94e5ebe0ae7df6e9ee14c47e359175534effea51384f7eb444e75dbd"
         },
         {
           "x": 51,
           "y": 38,
           "score": 444,
           "quad": 0,
-          "sector": 15,
-          "angle_deg": 92.81,
-          "desc": "7852bb6f90e5efe02f7db6e96a14c458349135734efe6a50b44f4e34476f5dbd"
+          "sector": 14,
+          "angle_deg": 98.44,
+          "desc": "7956bb671061eff32e74a7e96a14e418349175730ebcca50f44f4e14467b5cbd"
         },
         {
           "x": 93,
@@ -273,9 +273,9 @@
           "y": 38,
           "score": 1427,
           "quad": 1,
-          "sector": 7,
-          "angle_deg": 42.19,
-          "desc": "73a7a04a4022edf75fb1b8f1283c1db67000379f547e697c377d4eb26d3b9549"
+          "sector": 6,
+          "angle_deg": 36.56,
+          "desc": "71a3a068c022adf75fb1b8d1283c9d767080379f447e497c3b7d0eb06d3b9559"
         },
         {
           "x": 96,
@@ -291,9 +291,9 @@
           "y": 39,
           "score": 735,
           "quad": 1,
-          "sector": 15,
-          "angle_deg": 87.19,
-          "desc": "7046ab703c25cde919fb224b7a7dd0587049557348a5e807b8434d3c6a79f17c"
+          "sector": 14,
+          "angle_deg": 81.56,
+          "desc": "70428b727ca5c8eb35f962cb7e5cdc5d30d955d348adf846b8434d1c6b71f17d"
         },
         {
           "x": 71,
@@ -318,18 +318,18 @@
           "y": 41,
           "score": 596,
           "quad": 0,
-          "sector": 13,
-          "angle_deg": 104.06,
-          "desc": "f472ff7fbc811c32ca7c27e9ef5e807eb7fd4c1bce99cac558cf05cc4a6154ff"
+          "sector": 12,
+          "angle_deg": 109.69,
+          "desc": "7572ff7fbca10833c07e27d9ff57884e27fddd12debd5ac5d8cf65cc4a6175b7"
         },
         {
           "x": 48,
           "y": 42,
           "score": 608,
           "quad": 0,
-          "sector": 10,
-          "angle_deg": 120.94,
-          "desc": "624611c03b51d3d320fa670e53edf5801a4bdf3709a5b4abc051cd08f2b878f4"
+          "sector": 9,
+          "angle_deg": 126.56,
+          "desc": "420701c07f5bd3db30da472e51e9b5811a4bdf8e19a5b5aa4810c919b2b860fc"
         },
         {
           "x": 51,
@@ -345,18 +345,18 @@
           "y": 42,
           "score": 363,
           "quad": 1,
-          "sector": 8,
-          "angle_deg": 47.81,
-          "desc": "7541e3cc8063ba844e2df5b12e7c04b66f9534d17457ea7c79eb6ea445bf16c5"
+          "sector": 7,
+          "angle_deg": 42.19,
+          "desc": "7551e3cc8063fa044cadf5a16f7c64166fb5fcd1e453ea7c18eb7e3445ef14c5"
         },
         {
           "x": 84,
           "y": 42,
           "score": 1619,
           "quad": 0,
-          "sector": 11,
-          "angle_deg": 115.31,
-          "desc": "46d579803f5fd29ba0da633c73fdd3890b4f7dc61981bfcbec946d8db6b561d6"
+          "sector": 10,
+          "angle_deg": 120.94,
+          "desc": "c69579807f5f129be0da6534637953890b4f7cc61b81bf8aec946d8db6b4a1d6"
         },
         {
           "x": 94,
@@ -372,27 +372,27 @@
           "y": 42,
           "score": 1143,
           "quad": 1,
-          "sector": 7,
-          "angle_deg": 42.19,
-          "desc": "7b254090470af7cfdf719831b0bf17f670013fdc004ecd2d3b396633e93d1540"
+          "sector": 6,
+          "angle_deg": 36.56,
+          "desc": "7b254090462bf7cfdf719823b03f37f7702137fd00cec92c1e39e633ed3f1440"
         },
         {
           "x": 69,
           "y": 43,
           "score": 496,
           "quad": 1,
-          "sector": 2,
-          "angle_deg": 14.06,
-          "desc": "7938bc1f82aafbf6cc619eede79fb5fe41b71f78e7d6480574be1236ed3c5bbb"
+          "sector": 1,
+          "angle_deg": 8.44,
+          "desc": "7930ac1e80aadbf68c65bae9ed1f31de61b70f7de7d648057c9e1334ed7e5bbb"
         },
         {
           "x": 89,
           "y": 43,
           "score": 1464,
           "quad": 0,
-          "sector": 9,
-          "angle_deg": 126.56,
-          "desc": "5aa65bb17c9dc5d9b3da470a9175dbcd1a79ff3f9ba9b593ce59e559b6a1fc7c"
+          "sector": 8,
+          "angle_deg": 132.19,
+          "desc": "5a864fb17c9dc5d9b3da4b0a91fddbdd1a79ff3f9b89b593ce59e599b2a1e07e"
         },
         {
           "x": 25,
@@ -408,18 +408,18 @@
           "y": 44,
           "score": 519,
           "quad": 0,
-          "sector": 6,
-          "angle_deg": 143.44,
-          "desc": "9509f70c862f3624ce4d94e567875d16c58d2acdf753ea3cbcbe1a7285505687"
+          "sector": 5,
+          "angle_deg": 149.06,
+          "desc": "9509f70c862f3624ce4d94e567865d16c48120ccf55bea3cb8be0a6287515687"
         },
         {
           "x": 50,
           "y": 44,
           "score": 552,
           "quad": 0,
-          "sector": 10,
-          "angle_deg": 120.94,
-          "desc": "f24609f17d7181d911fa671a185d98891a4bd51718a535925851cd4c7ab878f4"
+          "sector": 9,
+          "angle_deg": 126.56,
+          "desc": "720609f07d7181db13da671a106d98c91b42d59719a537824851ed087ab8b074"
         },
         {
           "x": 94,
@@ -453,9 +453,9 @@
           "y": 46,
           "score": 907,
           "quad": 1,
-          "sector": 6,
-          "angle_deg": 36.56,
-          "desc": "6b256090470ff7eddf719c22b13f1dd360013fbc004e2b3eaf33cf30edbcdc02"
+          "sector": 5,
+          "angle_deg": 30.94,
+          "desc": "7b252090471fd7cddf71dc23113f5df360207fbc00462b3e8b39c7b1f9bddc00"
         },
         {
           "x": 37,
@@ -480,45 +480,45 @@
           "y": 48,
           "score": 611,
           "quad": 0,
-          "sector": 5,
-          "angle_deg": 149.06,
-          "desc": "0e8d4480575f32a9d5db491600e85781674876ec098ab1beaf10e9899194a542"
+          "sector": 4,
+          "angle_deg": 154.69,
+          "desc": "2e8d4080575f328dddd3493200e85781c34876e4098ab7beafb4ca89b59c8d42"
         },
         {
           "x": 74,
           "y": 48,
           "score": 861,
           "quad": 1,
-          "sector": 2,
-          "angle_deg": 14.06,
-          "desc": "e4f0aaf76c87ccacbd6e281bfc1eca7be4f8e5d3c2bcd1e7adefcbf4ca43e525"
+          "sector": 1,
+          "angle_deg": 8.44,
+          "desc": "b4f08aff6c87ccbcbd6e3a1bfc1aea7be4f8e4b38aa8d1e7cfefd9f4d3c1ad35"
         },
         {
           "x": 102,
           "y": 48,
           "score": 524,
           "quad": 1,
-          "sector": 6,
-          "angle_deg": 36.56,
-          "desc": "df6f04424b1a7957f1b26fa605f33bac1f369eac19745deb46b8fd7d983ef8ca"
+          "sector": 5,
+          "angle_deg": 30.94,
+          "desc": "df4f0c526b1a5957f1b26f8615db33cc1b769eac19345deb47b9fd7dd83ef8ea"
         },
         {
           "x": 106,
           "y": 48,
           "score": 381,
           "quad": 1,
-          "sector": 5,
-          "angle_deg": 30.94,
-          "desc": "eb070c9023da53cfd1f3fc2291b33fcc09469fac1154b51e67b9cd45f5b8b98a"
+          "sector": 4,
+          "angle_deg": 25.31,
+          "desc": "fb270c10abded1cfd1e27a2291f33fcc2346bfbc1354fd1e67b9cd4df5bcb98a"
         },
         {
           "x": 85,
           "y": 49,
           "score": 600,
           "quad": 0,
-          "sector": 8,
-          "angle_deg": 132.19,
-          "desc": "67a441825a52bec921e3c91b086c76c16eccf7f6108f1faf0651ec89579f8040"
+          "sector": 7,
+          "angle_deg": 137.81,
+          "desc": "23a441825152becb6163c91a186876417e0af7f6108f1dae0771e48957be8140"
         },
         {
           "x": 44,
@@ -534,27 +534,27 @@
           "y": 50,
           "score": 2182,
           "quad": 1,
-          "sector": 2,
-          "angle_deg": 14.06,
-          "desc": "fdf28e4fea385c7e13e13a9f05579bfc34de9d326eff69217fbbddf24031b573"
+          "sector": 1,
+          "angle_deg": 8.44,
+          "desc": "fd728ecfea395f5e13e03b9f1d579bdf30dc9d186cfd697159d991f26073327b"
         },
         {
           "x": 107,
           "y": 50,
           "score": 421,
           "quad": 1,
-          "sector": 3,
-          "angle_deg": 19.69,
-          "desc": "fba748906f5fd3dfd1f35a1211fb3fcd0b40bfac0b5cfd8a4fbdcdedfdbcb942"
+          "sector": 2,
+          "angle_deg": 14.06,
+          "desc": "fb2708907fdfd75fd1f24b1211fb11cb2a44bfbc2abcf98a4fb141edfcbdb842"
         },
         {
           "x": 41,
           "y": 51,
           "score": 548,
           "quad": 0,
-          "sector": 4,
-          "angle_deg": 154.69,
-          "desc": "03857180876f32256c49d470632457914b0972c47173be38a9b42e81371447c4"
+          "sector": 3,
+          "angle_deg": 160.31,
+          "desc": "03817100877fb2656e49d470622457915b0962c451633e38afb42e83379447c4"
         },
         {
           "x": 51,
@@ -570,9 +570,9 @@
           "y": 51,
           "score": 1357,
           "quad": 0,
-          "sector": 6,
-          "angle_deg": 143.44,
-          "desc": "2af288733820edf31ff02bc8485cb85830b0913308f400507557cd1c6c7b29f8"
+          "sector": 5,
+          "angle_deg": 149.06,
+          "desc": "2ae6a8731920edf30ff02f48485db8583030993b08f400f57457c51d6c7a79b8"
         },
         {
           "x": 75,
@@ -588,9 +588,9 @@
           "y": 51,
           "score": 1134,
           "quad": 0,
-          "sector": 6,
-          "angle_deg": 143.44,
-          "desc": "8d4a9b7a1a00fdb23d50abcf4a46eada94a1d23b4cf840c5f4569d717e534d39"
+          "sector": 5,
+          "angle_deg": 149.06,
+          "desc": "8d4abb5a1a00fcb23d12abcd6a44e8d8b425d23a48f808cdf0469d316c135d31"
         },
         {
           "x": 99,
@@ -606,18 +606,18 @@
           "y": 53,
           "score": 1458,
           "quad": 0,
-          "sector": 4,
-          "angle_deg": 154.69,
-          "desc": "93877148867f32a44e09d4e1230455950f8863c47553ae3838a62ae017945684"
+          "sector": 3,
+          "angle_deg": 160.31,
+          "desc": "93837148877d32a44a49d4e1230445950b8963c47553ae3838a62a3017945684"
         },
         {
           "x": 44,
           "y": 53,
           "score": 755,
           "quad": 0,
-          "sector": 6,
-          "angle_deg": 143.44,
-          "desc": "06877080175732ad62db6570236957814b4d70c611833beeaf346c8917bc84c6"
+          "sector": 5,
+          "angle_deg": 149.06,
+          "desc": "02877080175732a560db657233e85781cb4c71c41182b3ea8f346c8d1795c4c4"
         },
         {
           "x": 66,
@@ -633,9 +633,9 @@
           "y": 54,
           "score": 1074,
           "quad": 0,
-          "sector": 1,
-          "angle_deg": 171.56,
-          "desc": "07230f183f4a1090d440030c674e81e89d2782866dc02cad48900b49881643b2"
+          "sector": 0,
+          "angle_deg": 177.19,
+          "desc": "052b09181a4a109450411704474a01e84c2582846dc3382c40a0090888020203"
         },
         {
           "x": 35,
@@ -651,18 +651,18 @@
           "y": 54,
           "score": 1352,
           "quad": 0,
-          "sector": 9,
-          "angle_deg": 126.56,
-          "desc": "28d28a7738a5cd7b3bfe2bcb5844ea5834f0f1330afc0153ff47d9fd4e61b9f9"
+          "sector": 8,
+          "angle_deg": 132.19,
+          "desc": "28568a7738a5cd7a3bfa2bcb4804ea5834f0d13b0abc80d37d47c93c6a63a9f8"
         },
         {
           "x": 83,
           "y": 54,
           "score": 694,
           "quad": 0,
-          "sector": 11,
-          "angle_deg": 115.31,
-          "desc": "3e5670c217553a0f01eb6569286c5689bf9d3cf218bafbe9afc57aad57b58461"
+          "sector": 10,
+          "angle_deg": 120.94,
+          "desc": "6f4678c212553a0f61eb6c2128685689bf9535f238befaebafc57aad57b54c60"
         },
         {
           "x": 87,
@@ -678,9 +678,9 @@
           "y": 54,
           "score": 1662,
           "quad": 0,
-          "sector": 5,
-          "angle_deg": 149.06,
-          "desc": "5c5a3f58380158b03d5c23cd4f4ce8889017c8a34db8e0ed70468d3c2e417975"
+          "sector": 4,
+          "angle_deg": 154.69,
+          "desc": "44523f58380118b03d7c23cd6f4ee088b497d0f24ca9e0ef60c38d3c0e116965"
         },
         {
           "x": 95,
@@ -759,18 +759,18 @@
           "y": 57,
           "score": 1449,
           "quad": 1,
-          "sector": 4,
-          "angle_deg": 25.31,
-          "desc": "867b73bc0dcfffaf931f4467aa2a4a71d97deacf4063927fa86e3885bbcec44d"
+          "sector": 3,
+          "angle_deg": 19.69,
+          "desc": "825872b80dcfebaf331a446eae6a4a79d97beac3136f92f6a9743c87bacec48d"
         },
         {
           "x": 86,
           "y": 57,
           "score": 1956,
           "quad": 0,
-          "sector": 6,
-          "angle_deg": 143.44,
-          "desc": "e4d4f9c77cd51a29b0ff6b1b597a5609ae5dfc500a98f9c6cfc54d8d51a5a125"
+          "sector": 5,
+          "angle_deg": 149.06,
+          "desc": "e0d4f8c774d51a6db0fb781a593356092f5c7d520aa0b5c6cec54f8dd1e5e125"
         },
         {
           "x": 41,
@@ -786,9 +786,9 @@
           "y": 58,
           "score": 1082,
           "quad": 0,
-          "sector": 9,
-          "angle_deg": 126.56,
-          "desc": "ecf69af77b85cd3b33ee2bca5884ea58b4f5dd230afc4553dc47d5dc4ae9e9b1"
+          "sector": 8,
+          "angle_deg": 132.19,
+          "desc": "aef69f777a85cc3bb7ee2b8a5884ea58b4f5dd230ab40453dcc7d5dd5a61ebb5"
         },
         {
           "x": 114,
@@ -858,9 +858,9 @@
           "y": 60,
           "score": 1240,
           "quad": 1,
-          "sector": 3,
-          "angle_deg": 19.69,
-          "desc": "86f87b5b0f47e2bdf20a6577f2aacaf1c56df04a726b1af5e8265c859a16dd94"
+          "sector": 2,
+          "angle_deg": 14.06,
+          "desc": "86f8799947c7e1beb28af57f72eacae9db69f84252e21af5ea6698c5ba1e8db4"
         },
         {
           "x": 30,
@@ -885,27 +885,27 @@
           "y": 61,
           "score": 587,
           "quad": 2,
-          "sector": 8,
-          "angle_deg": 312.19,
-          "desc": "7956887dfca5c9f837fc2acb6c5cd85e30d8c533eeb46962bc4b4d3e6869f3f1"
+          "sector": 7,
+          "angle_deg": 317.81,
+          "desc": "7956827cfca089f937fd2fcb6e5cd01e30dac5b3ecb46466bc4b4d3c6c69faf1"
         },
         {
           "x": 52,
           "y": 63,
           "score": 935,
           "quad": 0,
-          "sector": 4,
-          "angle_deg": 154.69,
-          "desc": "8a7a1a5f788284f03f0aaf4a5a42387c043dc12042f50086cc82851dca02cb34"
+          "sector": 3,
+          "angle_deg": 160.31,
+          "desc": "8a7a8a5f708284603d18a342480228780038c13046f90086dca2855ecb42d921"
         },
         {
           "x": 66,
           "y": 63,
           "score": 1881,
           "quad": 1,
-          "sector": 2,
-          "angle_deg": 14.06,
-          "desc": "fc70845308d07947a9f3feee8df9b9cc7114dcba816604b5275994097f6f68fb"
+          "sector": 1,
+          "angle_deg": 8.44,
+          "desc": "ec70847388d07957a9f78ececdfbbacc70168dbb89c444e5277995497f6da9db"
         },
         {
           "x": 86,
@@ -930,9 +930,9 @@
           "y": 64,
           "score": 458,
           "quad": 0,
-          "sector": 1,
-          "angle_deg": 171.56,
-          "desc": "5f5584b7d398dd4fd4340c969d9591a6ac941e8b9a14510d1058ddb7e060001b"
+          "sector": 0,
+          "angle_deg": 177.19,
+          "desc": "47058cb7fb1adc83d53408b615951187ad341e8f9b14518903d8fd37f070880a"
         },
         {
           "x": 36,
@@ -984,18 +984,18 @@
           "y": 64,
           "score": 1804,
           "quad": 2,
-          "sector": 11,
-          "angle_deg": 295.31,
-          "desc": "6a72f8f01454abc500f379c90c7944457a13359700eed26e9f452e2c6ded5871"
+          "sector": 10,
+          "angle_deg": 300.94,
+          "desc": "6a56f8c41454efc700f1f0890c7946c37a1331f700e6f26e9e556e2c7dfd7865"
         },
         {
           "x": 26,
           "y": 65,
           "score": 1329,
           "quad": 0,
-          "sector": 1,
-          "angle_deg": 171.56,
-          "desc": "86630841578a3091c4d1bf1831ca85e8c424928603aa300c61a0040d80128172"
+          "sector": 0,
+          "angle_deg": 177.19,
+          "desc": "8ea90840439a3095d1913952014a05e8c424028412a2312c43a0080581128100"
         },
         {
           "x": 97,
@@ -1020,9 +1020,9 @@
           "y": 66,
           "score": 855,
           "quad": 3,
-          "sector": 6,
-          "angle_deg": 216.56,
-          "desc": "a052ebed34e1889808edf689fa64d45abad10053cebba042584b220e65c1667d"
+          "sector": 5,
+          "angle_deg": 210.94,
+          "desc": "a072fb6d34a1899008cdf789fa74c45abad14053eab9e0425843221e24c56e75"
         },
         {
           "x": 80,
@@ -1047,9 +1047,9 @@
           "y": 66,
           "score": 1863,
           "quad": 3,
-          "sector": 14,
-          "angle_deg": 261.56,
-          "desc": "e962bb793821cfc3197fa3894c5ee81e30b1c1734cf0e866d84b8f146cdb2931"
+          "sector": 13,
+          "angle_deg": 255.94,
+          "desc": "f972ba7d3821cdd2397fa38b4c74e83c20b1c1734cf0c866dc498f2c6ecb6931"
         },
         {
           "x": 49,
@@ -1074,9 +1074,9 @@
           "y": 67,
           "score": 1084,
           "quad": 3,
-          "sector": 14,
-          "angle_deg": 261.56,
-          "desc": "51b5f6a6818e34e0cfa58002a59d2f76442a67eda74f05251f3f22b3ad82075a"
+          "sector": 13,
+          "angle_deg": 255.94,
+          "desc": "72a5c6b6838a74e0cf299002848d1f76c42a67edb74b0535093fa293af83871e"
         },
         {
           "x": 106,
@@ -1101,9 +1101,9 @@
           "y": 68,
           "score": 1669,
           "quad": 0,
-          "sector": 1,
-          "angle_deg": 171.56,
-          "desc": "0a730841139ab091c1913348814f89e800200a2e03f1002943e80405a81201f2"
+          "sector": 0,
+          "angle_deg": 177.19,
+          "desc": "0e3908002b9a1095c1912d42814a8be842000aac0291012c47a80c0589102112"
         },
         {
           "x": 51,
@@ -1119,18 +1119,18 @@
           "y": 68,
           "score": 2125,
           "quad": 2,
-          "sector": 4,
-          "angle_deg": 334.69,
-          "desc": "33c4f8e37f75cf4f90eb650210ec54272ac9fd5b3ab7bf969bb179ae73fc767c"
+          "sector": 3,
+          "angle_deg": 340.31,
+          "desc": "a34479e17775c74f82cb642210ec55830a497d4fbb3fbf8b9e70f9aff3dc167c"
         },
         {
           "x": 78,
           "y": 68,
           "score": 1871,
           "quad": 2,
-          "sector": 9,
-          "angle_deg": 306.56,
-          "desc": "1bacf3282976e1f2298ad76ac28dffe65b2be36fadc516b0e45c0462f6deffd8"
+          "sector": 8,
+          "angle_deg": 312.19,
+          "desc": "1b287328295ee3f22998576ec68dffe65b6bc36fbdc196b1c45e84e0be9e7fd2"
         },
         {
           "x": 103,
@@ -1146,18 +1146,18 @@
           "y": 69,
           "score": 665,
           "quad": 3,
-          "sector": 8,
-          "angle_deg": 227.81,
-          "desc": "21d0a96ff461c9b410e57299ee5cc41baed801d3fab0f1429d4d2b8e61c5a379"
+          "sector": 7,
+          "angle_deg": 222.19,
+          "desc": "20d2bb6ff461899010ed6299ac5cc41baad80153fab1f14219442b8e6145213d"
         },
         {
           "x": 48,
           "y": 69,
           "score": 499,
           "quad": 3,
-          "sector": 8,
-          "angle_deg": 227.81,
-          "desc": "69c3f1c8842498ec0061f0917e4c469539d921d34c3ae96c96ef2ea061992745"
+          "sector": 7,
+          "angle_deg": 222.19,
+          "desc": "21c2f0c484659cec0265b0913c44441738d920d3dc7aeb6c966c2ab061e16765"
         },
         {
           "x": 64,
@@ -1173,9 +1173,9 @@
           "y": 69,
           "score": 1207,
           "quad": 3,
-          "sector": 12,
-          "angle_deg": 250.31,
-          "desc": "fb377915a9efc045aacb4662f3c753dd0b494ff5fbb09e10debf61e8b30576ac"
+          "sector": 11,
+          "angle_deg": 244.69,
+          "desc": "db277957bcef02759ecb4762f3d753cd0b495ff8fbb89e10debf61e8a20576ec"
         },
         {
           "x": 106,
@@ -1209,9 +1209,9 @@
           "y": 70,
           "score": 1331,
           "quad": 2,
-          "sector": 8,
-          "angle_deg": 312.19,
-          "desc": "a3a6f32389e5e373688ac150e2f9732e1b09e775a0bd9ea0f97f20caf6de7f3c"
+          "sector": 7,
+          "angle_deg": 317.81,
+          "desc": "83aef32789edc3d3289ac370e2f1f53e1b09e76db12596b1f97c22caf6de73bc"
         },
         {
           "x": 108,
@@ -1227,18 +1227,18 @@
           "y": 70,
           "score": 865,
           "quad": 3,
-          "sector": 9,
-          "angle_deg": 233.44,
-          "desc": "3d508bfec0a0dee6bf6d3a89de16a85c34b510f36c7c6857b04bb7344b715935"
+          "sector": 8,
+          "angle_deg": 227.81,
+          "desc": "3d509b7f84a0dfb6bf6d3a8fde16a85ea4910813eefc2857de4bb77669715a31"
         },
         {
           "x": 26,
           "y": 71,
           "score": 1570,
           "quad": 3,
-          "sector": 1,
-          "angle_deg": 188.44,
-          "desc": "80010080409a108cd0d39802982a29624a40828c504221ac0220a90491160840"
+          "sector": 0,
+          "angle_deg": 182.81,
+          "desc": "8a210880299a9095c0431800904aa9e84a0102a402c221ac0220894c91046840"
         },
         {
           "x": 58,
@@ -1254,9 +1254,9 @@
           "y": 71,
           "score": 2139,
           "quad": 2,
-          "sector": 12,
-          "angle_deg": 289.69,
-          "desc": "25faff7790e52e363c6db2e9ea34f67ef5b47153eaffe851b84652ce4f65df7d"
+          "sector": 11,
+          "angle_deg": 295.31,
+          "desc": "a5f6bb7794e52e763e6db2e9ea34f47ef5bd7553eaffe851bcc71ac44e6153fd"
         },
         {
           "x": 80,
@@ -1290,45 +1290,45 @@
           "y": 72,
           "score": 744,
           "quad": 3,
-          "sector": 7,
-          "angle_deg": 222.19,
-          "desc": "29d2c9fcf42489ec324db89b7f4cc61b72d92193ec3a7862bf662bb421498f25"
+          "sector": 6,
+          "angle_deg": 216.56,
+          "desc": "28d2d9edf4358cec2245b8993d5cc61b12d921d3ec3af340be672bb421c98725"
         },
         {
           "x": 95,
           "y": 72,
           "score": 1250,
           "quad": 3,
-          "sector": 15,
-          "angle_deg": 267.19,
-          "desc": "7ba54422c20ed6e9ff019d70a28f3337c52027acb15a8e3d673fe293a1179f9a"
+          "sector": 14,
+          "angle_deg": 261.56,
+          "desc": "3ba544a2c31ed6e9ef019d72b08f1bb7c52027acb15a8e3d6f3fe2b3f113ae9a"
         },
         {
           "x": 109,
           "y": 72,
           "score": 953,
           "quad": 2,
-          "sector": 10,
-          "angle_deg": 300.94,
-          "desc": "7ba7549aca3efdfbf3ba0f9b149d9be5786aff3e3d8c5bbbd751f4f1faabbddb"
+          "sector": 9,
+          "angle_deg": 306.56,
+          "desc": "7ba7558acb1af5fbe3ba0b1314dde3e5706edf3e118c59bbc753f499faabbdda"
         },
         {
           "x": 120,
           "y": 72,
           "score": 917,
           "quad": 3,
-          "sector": 9,
-          "angle_deg": 233.44,
-          "desc": "e570ab3dc0a06d26af65b2fdee16ec7e70b27a51e67d4851386a1676af7b9f35"
+          "sector": 8,
+          "angle_deg": 227.81,
+          "desc": "e578ab3fc0a02d36bf65b295ee16e87e70b26b71e67e4855786a1276ad6b0f25"
         },
         {
           "x": 50,
           "y": 73,
           "score": 1539,
           "quad": 3,
-          "sector": 9,
-          "angle_deg": 233.44,
-          "desc": "31817a4872259ded3efb68915a447384304470be4c28e84ab717adb175193d45"
+          "sector": 8,
+          "angle_deg": 227.81,
+          "desc": "31c178c860259ded3ff17895184c7385204030b64838a84a3f76adb465193f41"
         },
         {
           "x": 63,
@@ -1344,9 +1344,9 @@
           "y": 73,
           "score": 1519,
           "quad": 2,
-          "sector": 10,
-          "angle_deg": 300.94,
-          "desc": "32d2f37b1025c9f20d19a17b6e5dc030119b41534daee075b9470f9c6d4c753d"
+          "sector": 9,
+          "angle_deg": 306.56,
+          "desc": "535af3791525c9f21e5123697e5dc030511351530daee06538564b3c685c55f5"
         },
         {
           "x": 69,
@@ -1362,9 +1362,9 @@
           "y": 73,
           "score": 1558,
           "quad": 2,
-          "sector": 8,
-          "angle_deg": 312.19,
-          "desc": "7367f3615f27aef94ca98348ea6cd47f568c6752a0be84a0f89f42ba44ffc754"
+          "sector": 7,
+          "angle_deg": 317.81,
+          "desc": "7367f3e19d67ab7a4c8be368eeedd43e538f6750a5beb4a4b8bf423a44ffc754"
         },
         {
           "x": 81,
@@ -1389,72 +1389,72 @@
           "y": 73,
           "score": 949,
           "quad": 2,
-          "sector": 15,
-          "angle_deg": 272.81,
-          "desc": "dbad440cc1be97ecff41987295877bef400207a5b7480f34b7bea292bb08be82"
+          "sector": 14,
+          "angle_deg": 278.44,
+          "desc": "dba95618c1ae05ec7f409876f79763c740024ee5e5584ca4a73ea2b0ab0cbf82"
         },
         {
           "x": 104,
           "y": 73,
           "score": 704,
           "quad": 2,
-          "sector": 10,
-          "angle_deg": 300.94,
-          "desc": "fbe7d2fb69258d6b753a2ad34a827a23302afd3c407c49eef5f7d1e25a7bbb0c"
+          "sector": 9,
+          "angle_deg": 306.56,
+          "desc": "e3eff3736925cf637d3aab5342827bb73022fd3f007c4da3fd77d5d26a7afb2c"
         },
         {
           "x": 26,
           "y": 74,
           "score": 1584,
           "quad": 3,
-          "sector": 4,
-          "angle_deg": 205.31,
-          "desc": "09818010403ab08451419812082a2f86588003fc5043197e13288e30b99d8001"
+          "sector": 3,
+          "angle_deg": 199.69,
+          "desc": "a0818018403ab08451419812082a0fc2508003bc5043117e03288a20b99c8201"
         },
         {
           "x": 33,
           "y": 74,
           "score": 414,
           "quad": 3,
-          "sector": 4,
-          "angle_deg": 205.31,
-          "desc": "5f150cd5fb1e501bf0322b0611d3b3ae0a669c2c8f90d58b4690c14f902b3962"
+          "sector": 3,
+          "angle_deg": 199.69,
+          "desc": "5b150cd5bb1e50dbf0322b9211d7bbae0b669c2c0f90dd8b4790c54ff02a3932"
         },
         {
           "x": 38,
           "y": 74,
           "score": 651,
           "quad": 3,
-          "sector": 4,
-          "angle_deg": 205.31,
-          "desc": "4e7e86677b10f1f295ae238e80c4822ab6bfc86baba554e34154d00b5a6ae37a"
+          "sector": 3,
+          "angle_deg": 199.69,
+          "desc": "5e7e86677b10c15281ae238e12c0822ab4bbc86babad55e1d151d0933a6a817a"
         },
         {
           "x": 58,
           "y": 74,
           "score": 1176,
           "quad": 3,
-          "sector": 14,
-          "angle_deg": 261.56,
-          "desc": "45acff988ba765b8bd8d8b5ec78eeffcd0a6ea63a5ea8d27c1169292ae8a8f76"
+          "sector": 13,
+          "angle_deg": 255.94,
+          "desc": "5dacff94cb2665babf0c8b1ec48eeb53d0a6e263a5d88da6ec1692baaeca8f3a"
         },
         {
           "x": 76,
           "y": 74,
           "score": 1407,
           "quad": 2,
-          "sector": 11,
-          "angle_deg": 295.31,
-          "desc": "6324ff33bce526fb572b432aea3dda75572de751a38c1e17f85f439a88edc716"
+          "sector": 10,
+          "angle_deg": 300.94,
+          "desc": "7374f330bde523735d0b432ae6bfd475512b6755878c1e17f85f279aacecc716"
         },
         {
           "x": 88,
           "y": 74,
           "score": 953,
           "quad": 3,
-          "sector": 13,
-          "angle_deg": 255.94,
-          "desc": "4eca74ca13d53ea76cf1f8fc2ce866d99f1761ea04ee8e79bf543eb15dac0d67"
+          "sector": 12,
+          "angle_deg": 250.31,
+          "desc": "ecdaf0c013d4fea76d71f8bc2cec66c9df1720e204e63f71bf4d3ea45dac0f23"
         },
         {
           "x": 119,
@@ -1470,18 +1470,18 @@
           "y": 75,
           "score": 1123,
           "quad": 3,
-          "sector": 9,
-          "angle_deg": 233.44,
-          "desc": "fb8740c24b14f6ed2f72893300837bc1f460f5b621680fbec613e8917ab3bd20"
+          "sector": 8,
+          "angle_deg": 227.81,
+          "desc": "fb8740d05b14f7cd23b2881310837b81f860f5be30680ffec711ec937ab3bc00"
         },
         {
           "x": 73,
           "y": 75,
           "score": 1120,
           "quad": 2,
-          "sector": 9,
-          "angle_deg": 306.56,
-          "desc": "7364f233d7cfaefbcc61c348fe6dc47e54876751a7ce84377e1f42aa4d494f16"
+          "sector": 8,
+          "angle_deg": 312.19,
+          "desc": "5364b321d5a7af7a4e418348feedc45e54076750a7ae8624ba1f029a4dc85b56"
         },
         {
           "x": 90,
@@ -1506,18 +1506,18 @@
           "y": 75,
           "score": 1464,
           "quad": 2,
-          "sector": 10,
-          "angle_deg": 300.94,
-          "desc": "7ba454ba7b9dc7fbb3fa4f3f959dcbc1596af73e178c5f939f57f49bbab9fc5e"
+          "sector": 9,
+          "angle_deg": 306.56,
+          "desc": "5aa455ba7f9fd5fbf3ba4f3e9199c3c15f6bf72c1f8c5f93ce53f59bbaa8bdde"
         },
         {
           "x": 28,
           "y": 76,
           "score": 1326,
           "quad": 3,
-          "sector": 5,
-          "angle_deg": 210.94,
-          "desc": "b3a10018c23a90c5c113981310bb1bc4482897bc505219ae13318421b91fb002"
+          "sector": 4,
+          "angle_deg": 205.31,
+          "desc": "a3a10010ca3a9085d1029802001f1bc4486897bc705219ae13388c21b919b003"
         },
         {
           "x": 52,
@@ -1542,9 +1542,9 @@
           "y": 76,
           "score": 1266,
           "quad": 2,
-          "sector": 9,
-          "angle_deg": 306.56,
-          "desc": "7524b22386afc4b88ee59248eaacdd7e74c5264ba2daa434ae4f5202e5610f52"
+          "sector": 8,
+          "angle_deg": 312.19,
+          "desc": "7b24f22596afa4f0cee19048ea6ddc7e44c727c3a6bea425a14f0212c5684b12"
         },
         {
           "x": 95,
@@ -1560,9 +1560,9 @@
           "y": 77,
           "score": 697,
           "quad": 3,
-          "sector": 5,
-          "angle_deg": 210.94,
-          "desc": "565c0c77fbc05953e1a6038ec5c5a1a81c76cc2aab9444c94250d90f506a68fa"
+          "sector": 4,
+          "angle_deg": 205.31,
+          "desc": "565c0c673b80595381a60b4e4585a18806768c2aab8464c14050d10f106a793e"
         },
         {
           "x": 82,
@@ -1578,9 +1578,9 @@
           "y": 77,
           "score": 1192,
           "quad": 2,
-          "sector": 15,
-          "angle_deg": 272.81,
-          "desc": "db2f049cc1ba1748ff0adc3291833bdf0826eaadb5540d1ee7bb83b0bbaaaa02"
+          "sector": 14,
+          "angle_deg": 278.44,
+          "desc": "8a2b0498c19a176aff08993685832bdd0036eae495550f1ee7ba8730bb0a8e02"
         },
         {
           "x": 103,
@@ -1614,9 +1614,9 @@
           "y": 78,
           "score": 1105,
           "quad": 3,
-          "sector": 7,
-          "angle_deg": 222.19,
-          "desc": "9bf808c842341e693f10ba9b1c127ac92020b0b640ee69d6b6328ff5728abc21"
+          "sector": 6,
+          "angle_deg": 216.56,
+          "desc": "9bd808c8c2341e4d2152fa931c366ac92860b0b6447e499696b08ff4138ab821"
         },
         {
           "x": 61,
@@ -1650,9 +1650,9 @@
           "y": 78,
           "score": 1088,
           "quad": 2,
-          "sector": 15,
-          "angle_deg": 272.81,
-          "desc": "e256a455bcad12c85dca6b8ab56dcdd91252eda0adb0fc936bc9437c2ca4a22a"
+          "sector": 14,
+          "angle_deg": 278.44,
+          "desc": "c2562c40bdad16c81ccb6ba8b56fc5d90252ec800d94ec526bd9077d24ac222a"
         },
         {
           "x": 107,
@@ -1686,9 +1686,9 @@
           "y": 79,
           "score": 971,
           "quad": 2,
-          "sector": 12,
-          "angle_deg": 289.69,
-          "desc": "b1616bed8030af554c119a11a8139f3a702433112a7b612e42e92b56e5de1c11"
+          "sector": 11,
+          "angle_deg": 295.31,
+          "desc": "b149eafd803aaf5d0c059811b913bf3e70003711aa7fe12453bb6b56e55c1d00"
         },
         {
           "x": 74,
@@ -1704,9 +1704,9 @@
           "y": 79,
           "score": 1416,
           "quad": 3,
-          "sector": 14,
-          "angle_deg": 261.56,
-          "desc": "3a31060a429af1cdb593d803503b3dc04220d7bc014251ae0131c40dff97f90a"
+          "sector": 13,
+          "angle_deg": 255.94,
+          "desc": "3a21041a428af0cdf19299035c7b3bc0e260d7bc004a19ae0331c40ddb97f9cb"
         },
         {
           "x": 113,
@@ -1722,27 +1722,27 @@
           "y": 80,
           "score": 1128,
           "quad": 3,
-          "sector": 6,
-          "angle_deg": 216.56,
-          "desc": "92f0089840b61c0db511b99b5d362ad9603094b244da6916f6e38f95810af801"
+          "sector": 5,
+          "angle_deg": 210.94,
+          "desc": "99f0088860b21408b552ba9b1c363acd047484b244d86986d7e185e4908aba21"
         },
         {
           "x": 70,
           "y": 80,
           "score": 1769,
           "quad": 2,
-          "sector": 11,
-          "angle_deg": 295.31,
-          "desc": "7836c32581ba87c56f659a38815fbd7fb0902ff1f3dba334226ae210e7692630"
+          "sector": 10,
+          "angle_deg": 300.94,
+          "desc": "7836c30580bac5852e6598388ddfb77e90902ffde15b273422ebf274e7e10608"
         },
         {
           "x": 76,
           "y": 80,
           "score": 1212,
           "quad": 2,
-          "sector": 13,
-          "angle_deg": 284.06,
-          "desc": "68548c5d30b00ad59c45fa98c5ef844c005629439ff3e51644c10f5ca5600af8"
+          "sector": 12,
+          "angle_deg": 289.69,
+          "desc": "c8508c4d309006d4be55beb8856bac4c001228e39fd36d5614c90f1da7e00ab8"
         },
         {
           "x": 100,
@@ -1758,27 +1758,27 @@
           "y": 81,
           "score": 1084,
           "quad": 2,
-          "sector": 12,
-          "angle_deg": 289.69,
-          "desc": "e8d48925c0faa6c4aee5fea8c595ac4ad9940da3ffd3251021c98a34f36d4af2"
+          "sector": 11,
+          "angle_deg": 295.31,
+          "desc": "e0548f05d0ba3ec4aec5bca8871dac49c01609abb7d3271820e98a34b764ce6a"
         },
         {
           "x": 87,
           "y": 81,
           "score": 923,
           "quad": 3,
-          "sector": 14,
-          "angle_deg": 261.56,
-          "desc": "390b872a3002f1e1d79185c3c2e835a4f40093bf54a320e4143abd0b291371d9"
+          "sector": 13,
+          "angle_deg": 255.94,
+          "desc": "210b850a3802d1f1579205eb42ec3926f40193bf6ca628e45722bd39211377d9"
         },
         {
           "x": 97,
           "y": 81,
           "score": 1003,
           "quad": 2,
-          "sector": 15,
-          "angle_deg": 272.81,
-          "desc": "e6ed1f51eb8a0117f1aa7bc6d7a37bec49f6ca28277c1d8ec4b8b5cd5a2e6b06"
+          "sector": 14,
+          "angle_deg": 278.44,
+          "desc": "d6ed1f59cbda091ff11af096d6a32bfc487fca6807761d9ec0b895c79baedb36"
         },
         {
           "x": 104,
@@ -1812,9 +1812,9 @@
           "y": 82,
           "score": 470,
           "quad": 3,
-          "sector": 6,
-          "angle_deg": 216.56,
-          "desc": "f2270f573b0a51dbd032230e919191ec00769d0c8b9d44894099e10baa29183a"
+          "sector": 5,
+          "angle_deg": 210.94,
+          "desc": "f2350f752b0ad1d39032230e919191e800779d3f8b9d44094091c41fe829103a"
         },
         {
           "x": 50,
@@ -1857,18 +1857,18 @@
           "y": 82,
           "score": 1101,
           "quad": 3,
-          "sector": 15,
-          "angle_deg": 267.19,
-          "desc": "07da9f4a1320f9c620c1b60c6e6c0cc0708291821cef296d14523f6d4b4a60e9"
+          "sector": 14,
+          "angle_deg": 261.56,
+          "desc": "05da9f5a3920f9d61ee0278d6e4cacc8709781930ced2a691246bf6948486669"
         },
         {
           "x": 90,
           "y": 82,
           "score": 1716,
           "quad": 3,
-          "sector": 15,
-          "angle_deg": 267.19,
-          "desc": "f2a517128a8ab0e5719a8543d67b3be0402197bc054b04aec43fe5898b03798e"
+          "sector": 14,
+          "angle_deg": 261.56,
+          "desc": "b2a353102a8a91f5739a0143c64b3be44061d7bc148904ac443fe589ea137d8e"
         },
         {
           "x": 47,
@@ -1893,9 +1893,9 @@
           "y": 83,
           "score": 1347,
           "quad": 2,
-          "sector": 15,
-          "angle_deg": 272.81,
-          "desc": "c4fa9f6b51b0edf6a265b2dc5ec6a648349e09839eff6d6555c79f8563680239"
+          "sector": 14,
+          "angle_deg": 278.44,
+          "desc": "86fadb4b4180f9c7a055b0dede4682e8341e08c30dff1d6591fabd8543284735"
         },
         {
           "x": 118,
@@ -1911,9 +1911,9 @@
           "y": 84,
           "score": 1112,
           "quad": 3,
-          "sector": 8,
-          "angle_deg": 227.81,
-          "desc": "3b2100187a0af9d1d392094b403d31e2706097be00a209ad0011c423e81b11d2"
+          "sector": 7,
+          "angle_deg": 222.19,
+          "desc": "2b2100185a0afdd1d3920b0b401d39c6706097be40a208ad1059cc23e81b11d1"
         },
         {
           "x": 50,
@@ -1929,9 +1929,9 @@
           "y": 84,
           "score": 1111,
           "quad": 2,
-          "sector": 11,
-          "angle_deg": 295.31,
-          "desc": "ac728c772cd54818d026fa4a9d26a87abdf5880b82709057474c93c6d8e32bb9"
+          "sector": 10,
+          "angle_deg": 300.94,
+          "desc": "ac7298f72497de9cd224fee89d06ac7f3cf58803da70a6574fcd83e658e36bb3"
         },
         {
           "x": 104,
@@ -1947,27 +1947,27 @@
           "y": 85,
           "score": 440,
           "quad": 3,
-          "sector": 7,
-          "angle_deg": 222.19,
-          "desc": "72360e373b88d1d39630273e8195b9fa017e9d0fbb8545134091d107ba6b10ba"
+          "sector": 6,
+          "angle_deg": 216.56,
+          "desc": "72760e377ba8c1d39230261c819599ba21729d1fbbc545104011d007aa6b10b8"
         },
         {
           "x": 36,
           "y": 85,
           "score": 480,
           "quad": 3,
-          "sector": 6,
-          "angle_deg": 216.56,
-          "desc": "467c8ff729a04173222c16acf281881a19be4c4bbb6547504013f153326862bc"
+          "sector": 5,
+          "angle_deg": 210.94,
+          "desc": "72f4bb6509a84173222c16acf281883a19aa0c43bf45465040137052226866bc"
         },
         {
           "x": 24,
           "y": 86,
           "score": 1132,
           "quad": 3,
-          "sector": 11,
-          "angle_deg": 244.69,
-          "desc": "2a0300087a02b9d947b00d03105839a0704093be08a248ec0631cc11e81b30c1"
+          "sector": 10,
+          "angle_deg": 239.06,
+          "desc": "230300086a02b9d14f902f23105839a4704093be0c20086c12318c31e81b70d1"
         }
       ]
     },
@@ -2003,18 +2003,18 @@
           "y": 22,
           "score": 537,
           "quad": 0,
-          "sector": 5,
-          "angle_deg": 149.06,
-          "desc": "fbeedb77b935cf733f7a23ea4ad7fa5f107bff7b09bc4c96fc5fdd7c7e7afd38"
+          "sector": 4,
+          "angle_deg": 154.69,
+          "desc": "db6ef7733925cd73bf3a2bce42d7fa5e102bff7b0dbcceb3f857dd7d7e7a7c3c"
         },
         {
           "x": 69,
           "y": 22,
           "score": 604,
           "quad": 2,
-          "sector": 4,
-          "angle_deg": 334.69,
-          "desc": "ce7e8df77bd0411ab1ae6fbed5e38a698b768c20bbb455c3ca90f14f1a60aafa"
+          "sector": 3,
+          "angle_deg": 340.31,
+          "desc": "cefe8df77bd0491ab1ee6fbe97e2aa698f76e821bfb555d3c2d0b14f1a60aaba"
         },
         {
           "x": 89,
@@ -2030,9 +2030,9 @@
           "y": 24,
           "score": 675,
           "quad": 0,
-          "sector": 5,
-          "angle_deg": 149.06,
-          "desc": "fb46fb77b9a5cf733f7a2bca4ad7fa5f30f3fd3b2efd4ed6f6dfdd6c7e7afd3c"
+          "sector": 4,
+          "angle_deg": 154.69,
+          "desc": "d356bf77b925cd73bf7a2bca42d7fa5c9023fd7b0bbdce97f05fdd7d7e7a7d3c"
         },
         {
           "x": 76,
@@ -2048,9 +2048,9 @@
           "y": 25,
           "score": 535,
           "quad": 1,
-          "sector": 9,
-          "angle_deg": 53.44,
-          "desc": "de7c1f7f99a04572fd2e2bcec386e878a0b7cc28a7fc44c5e4d6d15d1e6acb38"
+          "sector": 8,
+          "angle_deg": 47.81,
+          "desc": "de7c1e7f0b820572fd3e2bcec382ea480436c822a7fc44c5e497d15d1a6adb32"
         },
         {
           "x": 95,
@@ -2075,27 +2075,27 @@
           "y": 28,
           "score": 1189,
           "quad": 0,
-          "sector": 5,
-          "angle_deg": 149.06,
-          "desc": "327cbb7f38a5cd73bf7a23ca4a97fa5ea0b3dd7b0efd40d6f8df95fc7e78dd3c"
+          "sector": 4,
+          "angle_deg": 154.69,
+          "desc": "327cbf7f3925cd73bf7a23ca6a97fa5ea03bfd7b0efd40c7f056d7fd6e785d3c"
         },
         {
           "x": 82,
           "y": 28,
           "score": 904,
           "quad": 1,
-          "sector": 11,
-          "angle_deg": 64.69,
-          "desc": "df7e9f57fba85532fd2e2bcec397ebce80b6cc28abfc4ccbe49ad17d1a6aeb3a"
+          "sector": 10,
+          "angle_deg": 59.06,
+          "desc": "defe1e7ffb8c557abd6e2bced397bbcab0f6cc2aaffc4483e492d17b1a6af93a"
         },
         {
           "x": 90,
           "y": 28,
           "score": 795,
           "quad": 1,
-          "sector": 8,
-          "angle_deg": 47.81,
-          "desc": "fb25921a8222bd67fd309843c21739e6702017bc207e48adb63fcc72fd3bd902"
+          "sector": 7,
+          "angle_deg": 42.19,
+          "desc": "fba5901a0222bc65fd3098c3c8173be674a417bc647e486db7bfce72dd79d901"
         },
         {
           "x": 92,
@@ -2129,9 +2129,9 @@
           "y": 30,
           "score": 1098,
           "quad": 1,
-          "sector": 13,
-          "angle_deg": 75.94,
-          "desc": "dd7a8e5ffa855c3af1ee2bc65fc6ea4e94fecc28efb45dcbdcca917f1ae2fb6b"
+          "sector": 12,
+          "angle_deg": 70.31,
+          "desc": "ddfe9ed7fb945d3af1ee2bd65dc6ea4f94fecc2aefb45dcbfcca917f1a62eb6b"
         },
         {
           "x": 46,
@@ -2174,9 +2174,9 @@
           "y": 34,
           "score": 995,
           "quad": 1,
-          "sector": 7,
-          "angle_deg": 42.19,
-          "desc": "f605658c86ca7285cab1d4a1f3bb75f6ef053edcf442c23c12ab6e21e58718c6"
+          "sector": 6,
+          "angle_deg": 36.56,
+          "desc": "7321718886eaf285caf194a9e3bd75dceb013edc6452ca3912ba7601a5871ac7"
         },
         {
           "x": 40,
@@ -2210,9 +2210,9 @@
           "y": 35,
           "score": 963,
           "quad": 1,
-          "sector": 8,
-          "angle_deg": 47.81,
-          "desc": "7ba50090439ab7ef5e719810903f37c640003ff4114e6d3c2739cfb0e93f1542"
+          "sector": 7,
+          "angle_deg": 42.19,
+          "desc": "7b850090439af7efde719811903f37c6602017b5104e6d3c0739ef30e93b1540"
         },
         {
           "x": 74,
@@ -2237,9 +2237,9 @@
           "y": 37,
           "score": 443,
           "quad": 0,
-          "sector": 7,
-          "angle_deg": 137.81,
-          "desc": "020f0780ff1bd78d93cb491611ed1581da4ade8f1989bdaf0a10ed09b394a05e"
+          "sector": 6,
+          "angle_deg": 143.44,
+          "desc": "020f4680ff1bd689d1db491e11ed1781ca48de8e098bbdaf0a30ed19b394a052"
         },
         {
           "x": 42,
@@ -2255,9 +2255,9 @@
           "y": 38,
           "score": 762,
           "quad": 1,
-          "sector": 5,
-          "angle_deg": 30.94,
-          "desc": "ed65b1148063fa34ff21b5e06e3e545665b506f560742a7c786f532c4d354a81"
+          "sector": 4,
+          "angle_deg": 25.31,
+          "desc": "ac71b01404e3baa05d2535e16e3e4452e1b404f7e070c07ce86f5b2c4d65c881"
         },
         {
           "x": 79,
@@ -2273,27 +2273,27 @@
           "y": 39,
           "score": 556,
           "quad": 0,
-          "sector": 3,
-          "angle_deg": 160.31,
-          "desc": "7181f30c846f2a246e6dd4e56f165716619b76d5f45fee3cb8af6af287595785"
+          "sector": 2,
+          "angle_deg": 165.94,
+          "desc": "7589f50c846f3f240e6d94e56f945517619b66d5f457ee3cb9af5af28779578d"
         },
         {
           "x": 44,
           "y": 39,
           "score": 806,
           "quad": 1,
-          "sector": 13,
-          "angle_deg": 75.94,
-          "desc": "a4da9b7f7ca5093a37de23dffe468878b4fcc803ceb420c3dd4e9dfc4248efb7"
+          "sector": 12,
+          "angle_deg": 70.31,
+          "desc": "0cfa9e7dfca5c93abfcc2bfffe448a58b5fec803cebc2853fd4e95dc4a48efb5"
         },
         {
           "x": 70,
           "y": 39,
           "score": 1065,
           "quad": 0,
-          "sector": 13,
-          "angle_deg": 104.06,
-          "desc": "038879b03c7df3c130cb443d027c1783fb49769718a1739288447da8ba9d00cd"
+          "sector": 12,
+          "angle_deg": 109.69,
+          "desc": "238d79903f7df38132ea441f12fc1383fb49f6df5881739a884479a9ba9980cd"
         },
         {
           "x": 76,
@@ -2318,9 +2318,9 @@
           "y": 40,
           "score": 748,
           "quad": 1,
-          "sector": 4,
-          "angle_deg": 25.31,
-          "desc": "ec7588162487b82bdd253d62680a0c7265b405c38026a47efc6fcb3c4967cb80"
+          "sector": 3,
+          "angle_deg": 19.69,
+          "desc": "acd49a766c87c8a85d2d2962781a187ae5b4c5d38224e06eadefdb36c867c980"
         },
         {
           "x": 66,
@@ -2336,9 +2336,9 @@
           "y": 40,
           "score": 525,
           "quad": 1,
-          "sector": 7,
-          "angle_deg": 42.19,
-          "desc": "df2f05d26b5a7157f1926f0611b33ba10967deac13445dbfc2b0f54fba3a3882"
+          "sector": 6,
+          "angle_deg": 36.56,
+          "desc": "df2f0552eb5a5157f1b26f2611f33be10976deac11745dbbc6b1fd6dba3ab8ca"
         },
         {
           "x": 45,
@@ -2354,18 +2354,18 @@
           "y": 42,
           "score": 2327,
           "quad": 1,
-          "sector": 4,
-          "angle_deg": 25.31,
-          "desc": "fbb6084de2aa0c655d71b8dba1579bfc20861fb02e7c69381fb98f52e138b322"
+          "sector": 3,
+          "angle_deg": 19.69,
+          "desc": "f9b68045e2aa8c7ddd71badbbd579bfc20841fb06ef869217fb90f724131b333"
         },
         {
           "x": 71,
           "y": 42,
           "score": 749,
           "quad": 0,
-          "sector": 11,
-          "angle_deg": 115.31,
-          "desc": "27ca41927b10ff8303e7421f186c8e81fac8f4b718ab53f30f40f8b97eb12449"
+          "sector": 10,
+          "angle_deg": 120.94,
+          "desc": "66c651d07b10fd8b23e3491b186c1e81feccf4e238ab51fb0f40f8b97eb12441"
         },
         {
           "x": 77,
@@ -2381,54 +2381,54 @@
           "y": 42,
           "score": 440,
           "quad": 1,
-          "sector": 4,
-          "angle_deg": 25.31,
-          "desc": "da850880635ad1cfd1f2dc3211bb3fc00b42bfac1146b51e27b9cd4df7bcb082"
+          "sector": 3,
+          "angle_deg": 19.69,
+          "desc": "fa8708806b5ad1cfd1f25c1211fb3dcc03409fbc1945f58a47b9cd0df7bcb0c2"
         },
         {
           "x": 32,
           "y": 44,
           "score": 1051,
           "quad": 0,
-          "sector": 3,
-          "angle_deg": 160.31,
-          "desc": "718bf58c867d32a46a7dd4e12e9446978f8b77d4f557fa38bc2d6ea017dd5685"
+          "sector": 2,
+          "angle_deg": 165.94,
+          "desc": "7189f58c867537a46a79d4a12e8c46178f8b27d4f557fe38be2f6aa0179d5685"
         },
         {
           "x": 37,
           "y": 44,
           "score": 613,
           "quad": 0,
-          "sector": 5,
-          "angle_deg": 149.06,
-          "desc": "0b8f7080bf7732ad61cb495210ec5781db48f1c4698abbeaaf3448a91794a744"
+          "sector": 4,
+          "angle_deg": 154.69,
+          "desc": "0b877080bf7f322d61cb495211ec5781db49f1e4681abbeeaf3448891795ee44"
         },
         {
           "x": 28,
           "y": 45,
           "score": 374,
           "quad": 0,
-          "sector": 3,
-          "angle_deg": 160.31,
-          "desc": "6154f72785a96967ca6dd4e0ef95d436ab9b5f599217c670107f5e66476864df"
+          "sector": 2,
+          "angle_deg": 165.94,
+          "desc": "615cf72785a869678a2d94e0ee959436be9b1fd9b217ce61107b7667436854df"
         },
         {
           "x": 44,
           "y": 45,
           "score": 978,
           "quad": 1,
-          "sector": 13,
-          "angle_deg": 75.94,
-          "desc": "d4dacfdd7cb5091e31de6b9f1c728a49badec803cebd71cbdbc8bdcc1ac8a367"
+          "sector": 12,
+          "angle_deg": 70.31,
+          "desc": "d4dacfddfdb50d1e31fe6b971c6282c99adec801cebdf9c3d8c8bdcc12c8a265"
         },
         {
           "x": 69,
           "y": 45,
           "score": 641,
           "quad": 0,
-          "sector": 15,
-          "angle_deg": 92.81,
-          "desc": "025821ec5465ebda02df65bc3d7c44917b5af8d71c87bbf638501e2c30bcb0dd"
+          "sector": 14,
+          "angle_deg": 98.44,
+          "desc": "035820ec5675ebda12df653d217c44917bda38d738a3b3fe28d01c2c74fcb0fd"
         },
         {
           "x": 73,
@@ -2444,18 +2444,18 @@
           "y": 45,
           "score": 1719,
           "quad": 0,
-          "sector": 9,
-          "angle_deg": 126.56,
-          "desc": "d8da9e7b7034cdfa3d5c3bdf4c55aa0c10128d338de86103f74e8fd42248fd39"
+          "sector": 8,
+          "angle_deg": 132.19,
+          "desc": "d8da9e793804cdf33d5c3bcf4f55aa88101209338da86123f5468f542248e931"
         },
         {
           "x": 85,
           "y": 46,
           "score": 534,
           "quad": 2,
-          "sector": 4,
-          "angle_deg": 334.69,
-          "desc": "71f6aa7db8e0c9f31c3433f9ea54bc5e31b215136ef568c0714d5fe4686b13f9"
+          "sector": 3,
+          "angle_deg": 340.31,
+          "desc": "71f69a7bb960c9f3003437f96a959c7c39b215137ef56a50755d5fa4686b71f9"
         },
         {
           "x": 88,
@@ -2471,36 +2471,36 @@
           "y": 46,
           "score": 975,
           "quad": 2,
-          "sector": 10,
-          "angle_deg": 300.94,
-          "desc": "22d2ebf17cf5cfdb31fa631bba68c2593a59f15308adb0c2da456d8c7aed2175"
+          "sector": 9,
+          "angle_deg": 306.56,
+          "desc": "22d2ebf17cf5cfdb30fa63181a68c2493a59f15308adb3c2cb45658c6acda17d"
         },
         {
           "x": 28,
           "y": 47,
           "score": 373,
           "quad": 0,
-          "sector": 3,
-          "angle_deg": 160.31,
-          "desc": "655db72785a94947ce6d94a0fe959436b9df1f59921fe67010fb7262436844df"
+          "sector": 2,
+          "angle_deg": 165.94,
+          "desc": "e54eb7a785a9c9478e6d94a0be959536bedb1fd9b217e661107b7267416054cf"
         },
         {
           "x": 34,
           "y": 47,
           "score": 587,
           "quad": 0,
-          "sector": 3,
-          "angle_deg": 160.31,
-          "desc": "158579888675960c22cbd4b5122446950fc962c67412ff5a9e042aa017957604"
+          "sector": 2,
+          "angle_deg": 165.94,
+          "desc": "358d7988c675068c22e9d4b112244e951bc962c6741bff1abe076aa0179d3e04"
         },
         {
           "x": 44,
           "y": 47,
           "score": 810,
           "quad": 1,
-          "sector": 14,
-          "angle_deg": 81.56,
-          "desc": "e4da4ddd7c154f1eb1fe7a971d328ac9befee8035e75f5dbcbc0bddc1ae9a027"
+          "sector": 13,
+          "angle_deg": 75.94,
+          "desc": "d4dacddd7cf5091eb1fe7a9f1d72ca09bafee803de3df5cbcbc8bdcc12e9a267"
         },
         {
           "x": 46,
@@ -2525,9 +2525,9 @@
           "y": 47,
           "score": 1116,
           "quad": 1,
-          "sector": 4,
-          "angle_deg": 25.31,
-          "desc": "027a72b80d87e7ea190b1006232c4e71586bfac703688e7ec9762e84adca8455"
+          "sector": 3,
+          "angle_deg": 19.69,
+          "desc": "82587af90de7c7de118b410ea22ecaf95a6bfa43076d9e76c9766e84ae8a8014"
         },
         {
           "x": 95,
@@ -2543,18 +2543,18 @@
           "y": 49,
           "score": 1069,
           "quad": 1,
-          "sector": 15,
-          "angle_deg": 87.19,
-          "desc": "e4d6ccd77f955d1fb3fe6ab61d928a19acfefc085a3d7b5bcbe0fddd5ae1a42f"
+          "sector": 14,
+          "angle_deg": 81.56,
+          "desc": "e4da4dd7fdf54f1fb3fe7ab71d928a99acfefc091e357f5acbe0fddd52e9a02f"
         },
         {
           "x": 71,
           "y": 49,
           "score": 1685,
           "quad": 0,
-          "sector": 11,
-          "angle_deg": 115.31,
-          "desc": "0ad8799c3c759fc822cb6b1f1d7cc2c94a5bb8960c9cf3c28f4429acb488ad75"
+          "sector": 10,
+          "angle_deg": 120.94,
+          "desc": "02d879cc7df59de820cb6b1f1d7c42c9ea53f892289cf9c28bd479acb488a975"
         },
         {
           "x": 27,
@@ -2570,9 +2570,9 @@
           "y": 50,
           "score": 504,
           "quad": 0,
-          "sector": 2,
-          "angle_deg": 165.94,
-          "desc": "f18fe7e7e561694782fd54852fd51717afda1d9db01f76001bb97c236168740d"
+          "sector": 1,
+          "angle_deg": 171.56,
+          "desc": "f58fc5e6a760d94780ed70952fd51107afda1d9db93d7f031b997cab6970740f"
         },
         {
           "x": 33,
@@ -2588,18 +2588,18 @@
           "y": 50,
           "score": 1196,
           "quad": 0,
-          "sector": 14,
-          "angle_deg": 98.44,
-          "desc": "86c6c3e37f159e5f12fa6a9e18609a99384ff91218adbbe3db556dc852f8b464"
+          "sector": 13,
+          "angle_deg": 104.06,
+          "desc": "82cec2e17d158c5b12fa6a9e10649a99384ef91208adb363cb546dc952f8a574"
         },
         {
           "x": 55,
           "y": 50,
           "score": 2252,
           "quad": 1,
-          "sector": 4,
-          "angle_deg": 25.31,
-          "desc": "7e7504c3425a7e43c033ed0095fbb5e4f8349cba91e283ad03f8ae0174a7004b"
+          "sector": 3,
+          "angle_deg": 19.69,
+          "desc": "6a700cc70a527fc3c832ed0c95fbb1ecf8359cbb11e283a503f8bc097c67080b"
         },
         {
           "x": 62,
@@ -2615,45 +2615,45 @@
           "y": 51,
           "score": 1579,
           "quad": 0,
-          "sector": 10,
-          "angle_deg": 120.94,
-          "desc": "12d879dc7d75adc830db2b1f1d6c42c94a7be9921d9c71c68bd621acba8c1975"
+          "sector": 9,
+          "angle_deg": 126.56,
+          "desc": "02d879dc7df5edda30cb2b1f1d7842c9ca7bf8d2198d51c68bd4f0acba9c096d"
         },
         {
           "x": 43,
           "y": 52,
           "score": 887,
           "quad": 0,
-          "sector": 13,
-          "angle_deg": 104.06,
-          "desc": "a2d64ad16c151c7d51583a9a11038a19147cf9125b793553cfc3edd45af9a524"
+          "sector": 12,
+          "angle_deg": 109.69,
+          "desc": "aad648d16c050c7d73583a1211039a191078f9101a783952dfc3edd43af9a120"
         },
         {
           "x": 30,
           "y": 53,
           "score": 532,
           "quad": 0,
-          "sector": 1,
-          "angle_deg": 171.56,
-          "desc": "759cdd16bb70596380f660970e951a06abda3d9fbd1d5f801f1d7da953687109"
+          "sector": 0,
+          "angle_deg": 177.19,
+          "desc": "779cddd6bb305963b1f62aff16959287abca9d3abd955f839714f5ad72e8f1a9"
         },
         {
           "x": 55,
           "y": 53,
           "score": 1887,
           "quad": 2,
-          "sector": 1,
-          "angle_deg": 351.56,
-          "desc": "6ad68216fdbac9db15ea0bcec85d80c830ba9d93088579c27d49d1386a28a138"
+          "sector": 0,
+          "angle_deg": 357.19,
+          "desc": "2a568212fdb0f9d315e20bcec95f10c872bc9db3088579c76d49d9296a28a07a"
         },
         {
           "x": 62,
           "y": 53,
           "score": 1245,
           "quad": 2,
-          "sector": 1,
-          "angle_deg": 351.56,
-          "desc": "128b60d87f55c3fe715b6b3710ea5bb71b0a62cebda5771eeb140bba3a9c9314"
+          "sector": 0,
+          "angle_deg": 357.19,
+          "desc": "158b78f83f55c3ae314a6b7710ca5b975b8a62e6bda5579eaf1419ba3f9c9755"
         },
         {
           "x": 78,
@@ -2669,9 +2669,9 @@
           "y": 53,
           "score": 1538,
           "quad": 2,
-          "sector": 14,
-          "angle_deg": 278.44,
-          "desc": "7052aa793cf1efd102ff27c92e7c84797258e5535ca9e26278490f0c6ceb8071"
+          "sector": 13,
+          "angle_deg": 284.06,
+          "desc": "6852ea793cd1edd102fb23c92e7884797258a5530cabe262594b0e0c6ca98071"
         },
         {
           "x": 22,
@@ -2705,18 +2705,18 @@
           "y": 55,
           "score": 1009,
           "quad": 2,
-          "sector": 9,
-          "angle_deg": 306.56,
-          "desc": "5aa6532039dee3c129fac76ac669ef445b2bc7f79da156b0845de4493eafe5e8"
+          "sector": 8,
+          "angle_deg": 312.19,
+          "desc": "5aa6552029def3d128bac76ed6c9efc15b0bc7f799c1d6b0845de4c9be8f60f6"
         },
         {
           "x": 69,
           "y": 55,
           "score": 871,
           "quad": 2,
-          "sector": 15,
-          "angle_deg": 272.81,
-          "desc": "7200639a548996cd1e59443bbe1b90d5580877d41d8ff317185b6799fa8594ce"
+          "sector": 14,
+          "angle_deg": 278.44,
+          "desc": "729467985c8b97cd16590639b61bc1d1590a77d4198b7b15a85b6799aa0d94ce"
         },
         {
           "x": 98,
@@ -2732,9 +2732,9 @@
           "y": 56,
           "score": 1298,
           "quad": 2,
-          "sector": 9,
-          "angle_deg": 306.56,
-          "desc": "b042fb7d3ca58c703b7c36e9ee06c85c34ddc553cefdea13d8cf075c46e8e7b5"
+          "sector": 8,
+          "angle_deg": 312.19,
+          "desc": "b042fb793ca589722b7832ebee06c85c10dbc513cefde812d8cf2750446877b5"
         },
         {
           "x": 59,
@@ -2750,9 +2750,9 @@
           "y": 56,
           "score": 1177,
           "quad": 2,
-          "sector": 11,
-          "angle_deg": 295.31,
-          "desc": "f9d2c86de0348c6f6c70b8d11c172a0e30900533447c6970776faff4437bbf21"
+          "sector": 10,
+          "angle_deg": 300.94,
+          "desc": "f9c2986cc0348d6f2d30bae34e17aa0e319007b74c7c6d70f76f8ff4737bfb21"
         },
         {
           "x": 96,
@@ -2804,9 +2804,9 @@
           "y": 58,
           "score": 1026,
           "quad": 3,
-          "sector": 15,
-          "angle_deg": 267.19,
-          "desc": "5ba5b7259bcf43f8e88ec354e7fdf5360323efedabc6c481e51fc38ab6aeebd6"
+          "sector": 14,
+          "angle_deg": 261.56,
+          "desc": "53a53725abcf61faecaecb50e3e9f3260323ef6dabc484a0e51fc18abefef9d6"
         },
         {
           "x": 88,
@@ -2849,9 +2849,9 @@
           "y": 60,
           "score": 675,
           "quad": 3,
-          "sector": 9,
-          "angle_deg": 233.44,
-          "desc": "21d2be5af025d8ec3dc938d34e5c6285b6d021bf4c3af86bb76f0da461158f4d"
+          "sector": 8,
+          "angle_deg": 227.81,
+          "desc": "29d2fc4ef425d9ec3dcd38d34e4c4605b6d021bf6c3af862b76e0fb561018f4d"
         },
         {
           "x": 47,
@@ -2876,9 +2876,9 @@
           "y": 60,
           "score": 1030,
           "quad": 2,
-          "sector": 15,
-          "angle_deg": 272.81,
-          "desc": "3da5d402821e16acff418870a28ff327d58427ecb5de0f3db73fa2b3df149e82"
+          "sector": 14,
+          "angle_deg": 278.44,
+          "desc": "5fadf60a834e1624ff498870a6aff367d58267ecb5de0ebdb73fa0b39f049fca"
         },
         {
           "x": 90,
@@ -2894,27 +2894,27 @@
           "y": 61,
           "score": 1463,
           "quad": 3,
-          "sector": 8,
-          "angle_deg": 227.81,
-          "desc": "3ba10098425ab3e55d119831303a37b6710037fc1042193c3731e613fd179c48"
+          "sector": 7,
+          "angle_deg": 222.19,
+          "desc": "2ba10098427abac55d11d833103a37b4790013fc5042193c37318e13f9179809"
         },
         {
           "x": 42,
           "y": 61,
           "score": 1185,
           "quad": 3,
-          "sector": 13,
-          "angle_deg": 255.94,
-          "desc": "3b853a40134581e12db8d74162e875963329d7f628a6e488e417430b661ff9e4"
+          "sector": 12,
+          "angle_deg": 250.31,
+          "desc": "3b853a40334591e12db8814162f877903320d7fe2826e888a417cfab663ff9c4"
         },
         {
           "x": 55,
           "y": 61,
           "score": 1546,
           "quad": 2,
-          "sector": 12,
-          "angle_deg": 289.69,
-          "desc": "7150ea6b04258e7b1c38b1d96e56cc7414b9f153446eace5fb470fd44467b53d"
+          "sector": 11,
+          "angle_deg": 295.31,
+          "desc": "70f2fa6b1425ce721d39b3f92e55cc3014b331534ceee07579470f946466b53d"
         },
         {
           "x": 70,
@@ -2930,9 +2930,9 @@
           "y": 61,
           "score": 932,
           "quad": 2,
-          "sector": 14,
-          "angle_deg": 278.44,
-          "desc": "5b894418c1ae16ecff4888fea79f23c540b267ecf55a4a95b73ea6b0bb0c9e8a"
+          "sector": 13,
+          "angle_deg": 284.06,
+          "desc": "5b99561c81ae37e0ff0e88f5a79f63d4c1326efce55a4a9cb71ea6b1ae0e9f0b"
         },
         {
           "x": 86,
@@ -2975,9 +2975,9 @@
           "y": 62,
           "score": 987,
           "quad": 3,
-          "sector": 15,
-          "angle_deg": 267.19,
-          "desc": "0e4b60c803573f2f6cd3f8642078678133063ae40166daf8a2b45ee957be9c65"
+          "sector": 14,
+          "angle_deg": 261.56,
+          "desc": "4a4b20c813563f4f6cdbe9341478668013163af005669de8a6701e3d5fbc9961"
         },
         {
           "x": 76,
@@ -2993,18 +2993,18 @@
           "y": 63,
           "score": 1615,
           "quad": 3,
-          "sector": 12,
-          "angle_deg": 250.31,
-          "desc": "7aa62a600305e1f93d28ab4062c977b05120f57621ef84a4e137c393663b9d70"
+          "sector": 11,
+          "angle_deg": 244.69,
+          "desc": "3ba70a404305c5b93f38bb5162ca73903020f57620ea84ace037cb93663b9d70"
         },
         {
           "x": 48,
           "y": 63,
           "score": 1097,
           "quad": 3,
-          "sector": 15,
-          "angle_deg": 267.19,
-          "desc": "44782629458b61b8cd0d93dce78aa5fc513a6241c7ef8424716e9693ac4e8739"
+          "sector": 14,
+          "angle_deg": 261.56,
+          "desc": "403ca63141ab65fabd0d9bdee78eaafc502a6261c7eb8c04691a8290ae0aaf3c"
         },
         {
           "x": 91,
@@ -3020,9 +3020,9 @@
           "y": 64,
           "score": 514,
           "quad": 3,
-          "sector": 4,
-          "angle_deg": 205.31,
-          "desc": "5ef41c677b88597391b0234e4191b1aa107edc2aab844489c594d10f726af1ba"
+          "sector": 3,
+          "angle_deg": 199.69,
+          "desc": "5bd61e27bb845973853a23ce0191bbb8106fdc6a8f8d44817555d1d7726a55ba"
         },
         {
           "x": 69,
@@ -3038,9 +3038,9 @@
           "y": 64,
           "score": 824,
           "quad": 2,
-          "sector": 12,
-          "angle_deg": 289.69,
-          "desc": "bda545db6a1f1c39ffbe2eb398027b9d24e4f6a85a7c4b5ede9bf5d35ab3be23"
+          "sector": 11,
+          "angle_deg": 295.31,
+          "desc": "b5a56bd17a0f1c39ff3c2b9398027b5f2464f6600efccd5efa9bf5d34a73be26"
         },
         {
           "x": 44,
@@ -3074,9 +3074,9 @@
           "y": 65,
           "score": 1124,
           "quad": 2,
-          "sector": 15,
-          "angle_deg": 272.81,
-          "desc": "e856ae44bca9018d1ceb6a882dfda49c12520d97a999e40a19c94b2cada52360"
+          "sector": 14,
+          "angle_deg": 278.44,
+          "desc": "e0960f46389956cd1cfb6a884d692498045205c48d95e51a38c90f3ca5252368"
         },
         {
           "x": 76,
@@ -3110,9 +3110,9 @@
           "y": 66,
           "score": 1039,
           "quad": 2,
-          "sector": 15,
-          "angle_deg": 272.81,
-          "desc": "a9711bc5acb3ac10c093a3810d268d7eecb588114ef9096e5cea27566cd36211"
+          "sector": 14,
+          "angle_deg": 278.44,
+          "desc": "a1611bed0032ac114231b3819d128d7e6cb190114efb256650ab2756c6d31a11"
         },
         {
           "x": 59,
@@ -3218,18 +3218,18 @@
           "y": 68,
           "score": 647,
           "quad": 2,
-          "sector": 14,
-          "angle_deg": 278.44,
-          "desc": "c23d6c718b8f01d5d112b1ce95a32bec4077c8a8075e1c8643bd858fb92ebb9e"
+          "sector": 13,
+          "angle_deg": 284.06,
+          "desc": "9a391c79c78f2145d113b0ced5a3297c4877ca88075e1c164fbc9787b92eb39a"
         },
         {
           "x": 97,
           "y": 68,
           "score": 846,
           "quad": 2,
-          "sector": 9,
-          "angle_deg": 306.56,
-          "desc": "d6cf74c377557b6ee2af4d7414e047a59f472e489d26b7bbafbd5acb15fcadee"
+          "sector": 8,
+          "angle_deg": 312.19,
+          "desc": "5ecf74c377557f2ee28f4f7434e047039f4762489d2cf7bbafbc3acb15dcecef"
         }
       ]
     },
@@ -3247,9 +3247,9 @@
           "y": 21,
           "score": 478,
           "quad": 1,
-          "sector": 8,
-          "angle_deg": 47.81,
-          "desc": "de741e778b8a1572ff7e2bcec793fa5e0437dd20a7dc44c5ec97d17f1e6ad932"
+          "sector": 7,
+          "angle_deg": 42.19,
+          "desc": "ffb41e77ab8e4473bf7e2acac783bb5e0436dc28a7dc4487fc97d55f1a61db3a"
         },
         {
           "x": 77,
@@ -3274,18 +3274,18 @@
           "y": 24,
           "score": 693,
           "quad": 1,
-          "sector": 10,
-          "angle_deg": 59.06,
-          "desc": "ecca9e7f7805cd3ab5fe2bdf5cc4aa2eb4f6c02bcebc65c3fd4a9dfb4a60fb79"
+          "sector": 9,
+          "angle_deg": 53.44,
+          "desc": "ecca8e777c054d3ab5ae2bdedcc48a2fb4f6c02bcebc7543ff4e9dfa0a48eb39"
         },
         {
           "x": 75,
           "y": 24,
           "score": 868,
           "quad": 1,
-          "sector": 9,
-          "angle_deg": 53.44,
-          "desc": "fb259310022abc677d329841c21379e67020d7bc006a4cacb43fcc70ff33d900"
+          "sector": 8,
+          "angle_deg": 47.81,
+          "desc": "fb05921a8222bc67fd309843ca173be6702097bc207e48adb63fcc70df33d900"
         },
         {
           "x": 67,
@@ -3319,9 +3319,9 @@
           "y": 27,
           "score": 838,
           "quad": 1,
-          "sector": 10,
-          "angle_deg": 59.06,
-          "desc": "dede0ef7fb9c5d3af1ae2b9ed5d79bafa4fecc29ab9c7d8bcffcd1df9aeaab3a"
+          "sector": 9,
+          "angle_deg": 53.44,
+          "desc": "defe0ef7fb9d4d7af1ae2b9e91d79bedb0fecc29bbbc7d83c79ad1df12eaa37a"
         },
         {
           "x": 77,
@@ -3337,9 +3337,9 @@
           "y": 29,
           "score": 947,
           "quad": 1,
-          "sector": 10,
-          "angle_deg": 59.06,
-          "desc": "f3a56180c7de33cfc0a1d430123b75a56b0237dc1147ff3c12b96ea4d5be0686"
+          "sector": 9,
+          "angle_deg": 53.44,
+          "desc": "f3357180c3dab2cdc8a1d4315a3b75e06b2737d41057eebc02b96ea4d5be1cc6"
         },
         {
           "x": 58,
@@ -3355,18 +3355,18 @@
           "y": 29,
           "score": 1348,
           "quad": 1,
-          "sector": 11,
-          "angle_deg": 64.69,
-          "desc": "c6facce7ff955c1af1be6b9e9df3ca699edee8289fbc55c3cfccb5cd12e2a37f"
+          "sector": 10,
+          "angle_deg": 59.06,
+          "desc": "46faccc7ff955d1af1ae6b9e9df7c2699efeec0adfbc5dc3cfc8b5cd50e2a37f"
         },
         {
           "x": 75,
           "y": 29,
           "score": 1079,
           "quad": 1,
-          "sector": 10,
-          "angle_deg": 59.06,
-          "desc": "6aa50000413aa5ed7f319952413933e440209fb4014a053ca73fccb0bb3add40"
+          "sector": 9,
+          "angle_deg": 53.44,
+          "desc": "6a850000413aa7ed55319852103b3ff4502097b4014a0dbc2739ccb0f13b9140"
         },
         {
           "x": 32,
@@ -3382,45 +3382,45 @@
           "y": 31,
           "score": 606,
           "quad": 1,
-          "sector": 15,
-          "angle_deg": 87.19,
-          "desc": "a4caba5b3c05d833ffdc27e96ad48818b5d5513248b4e259fdc61d5c4051fdb1"
+          "sector": 14,
+          "angle_deg": 81.56,
+          "desc": "24dab87b3c05d9323f5c26e96a54c818b59c501348b4e251fd461fd44850f5b1"
         },
         {
           "x": 75,
           "y": 31,
           "score": 988,
           "quad": 1,
-          "sector": 10,
-          "angle_deg": 59.06,
-          "desc": "5aa50000413aa7ed0f119910013b37f0402abff5014a05bc2739ce90b53e9540"
+          "sector": 9,
+          "angle_deg": 53.44,
+          "desc": "6a850080413aa7ed5f109912112b37e04028fff4114a0dbc2739ceb0f93f9540"
         },
         {
           "x": 58,
           "y": 32,
           "score": 750,
           "quad": 1,
-          "sector": 15,
-          "angle_deg": 87.19,
-          "desc": "13c2f9fa34759adc20d964391a7cc6031f4333573ca6fb339e552de8b6945cfd"
+          "sector": 14,
+          "angle_deg": 81.56,
+          "desc": "62c2f9fa3455dafa005967393e6cc6011f4133525ca6b7339f452fed44d554fd"
         },
         {
           "x": 66,
           "y": 32,
           "score": 906,
           "quad": 1,
-          "sector": 11,
-          "angle_deg": 64.69,
-          "desc": "c7fe4dd7ebd45e1ee0c26b9615b3aacd8e7eec08dfdd9f9b4ff8b5cd9ae2a22f"
+          "sector": 10,
+          "angle_deg": 59.06,
+          "desc": "c7fecdd7fbdc5e1ae0ea639e15b3aacd8efeec68fb9d9f8b4fd8b5ed9ae2222e"
         },
         {
           "x": 37,
           "y": 33,
           "score": 783,
           "quad": 1,
-          "sector": 8,
-          "angle_deg": 47.81,
-          "desc": "c6deddf7fda5457abf6e62beb186ca5985fe690bbbbdc753dfc7fbdd3861a73e"
+          "sector": 7,
+          "angle_deg": 42.19,
+          "desc": "c6d6ddf7fdb5477abf6e673eb087ca5984ffed2bbbbddf53dbd7f1df58e1a63c"
         },
         {
           "x": 70,
@@ -3436,18 +3436,18 @@
           "y": 34,
           "score": 415,
           "quad": 1,
-          "sector": 14,
-          "angle_deg": 81.56,
-          "desc": "0383f02a347592e10a55c76d2a5cc4133b0333d73c86ea613f552f88a01c74cd"
+          "sector": 13,
+          "angle_deg": 75.94,
+          "desc": "4383f02a1465dac00a51c7692e5cc4133f0333d71ca2ea713f552fa8a51474dd"
         },
         {
           "x": 35,
           "y": 35,
           "score": 630,
           "quad": 1,
-          "sector": 13,
-          "angle_deg": 75.94,
-          "desc": "84da9f4b7c05193a32de23df5e42c208b6ded81b4cbde9cbcd421ddd42d8b1ed"
+          "sector": 12,
+          "angle_deg": 70.31,
+          "desc": "14dadfcb7d050d3a12de239f5e44ca98b6dfc80b4cbde8cbdd463ddd40c8b5fd"
         },
         {
           "x": 47,
@@ -3463,9 +3463,9 @@
           "y": 36,
           "score": 960,
           "quad": 1,
-          "sector": 6,
-          "angle_deg": 36.56,
-          "desc": "f7dedff7ff95457ab3ce66bb9387db5f9c4bcd0bbfbd7313d852f1fb32e0b6be"
+          "sector": 5,
+          "angle_deg": 30.94,
+          "desc": "f38eddffff15455bb2de67bb9397db1f9ccafd0bbfb5f313de16f1eb72e0b6be"
         },
         {
           "x": 27,
@@ -3490,9 +3490,9 @@
           "y": 38,
           "score": 950,
           "quad": 2,
-          "sector": 15,
-          "angle_deg": 272.81,
-          "desc": "20d2fbf37c95de1933fb62cb5e60c259be58f15348a9bb4398472dcd7a81e86d"
+          "sector": 14,
+          "angle_deg": 278.44,
+          "desc": "20d2fbf37c85dc7933fa220b5a60ca59b459f17348a9b1c39847adcd6aa1e86d"
         },
         {
           "x": 38,
@@ -3526,18 +3526,18 @@
           "y": 40,
           "score": 544,
           "quad": 0,
-          "sector": 2,
-          "angle_deg": 165.94,
-          "desc": "758ff7ccd435076c22f9c89754ec5697bacb64d6ec3eef7a9e177eb003b9be4d"
+          "sector": 1,
+          "angle_deg": 171.56,
+          "desc": "718ff7caf425076e227968b756ec4697b2cb74defc3eed72ba177fb807bdbf6d"
         },
         {
           "x": 60,
           "y": 40,
           "score": 1653,
           "quad": 1,
-          "sector": 6,
-          "angle_deg": 36.56,
-          "desc": "0cc8f7be3d85edfab28e474edaacc443fef7e25b8cadb2d3894e10a94ed069fd"
+          "sector": 5,
+          "angle_deg": 30.94,
+          "desc": "0cc8f7be3dc5edfab2fe494cdeacce13f2f7e24b8cad96d3994e10896ed025dd"
         },
         {
           "x": 24,
@@ -3553,9 +3553,9 @@
           "y": 41,
           "score": 948,
           "quad": 1,
-          "sector": 2,
-          "angle_deg": 14.06,
-          "desc": "72d8f7afbced4bfbaafe47edeffdd74dbb596f5b9f85f283985e348976ec7dff"
+          "sector": 1,
+          "angle_deg": 8.44,
+          "desc": "7264f7afbced4bf32abf47fceefdd72d3bdb6f59df8df293b85e368876ec7cff"
         },
         {
           "x": 27,
@@ -3571,27 +3571,27 @@
           "y": 42,
           "score": 940,
           "quad": 0,
-          "sector": 11,
-          "angle_deg": 115.31,
-          "desc": "8ac60ad17c25087d35da2a5251429a891048f91009383d42cf85cddc6a19a520"
+          "sector": 10,
+          "angle_deg": 120.94,
+          "desc": "8ac61ad16c35807d3d583a525142da991048d93209383d42edf7cdd47a18ed20"
         },
         {
           "x": 46,
           "y": 42,
           "score": 2077,
           "quad": 2,
-          "sector": 2,
-          "angle_deg": 345.94,
-          "desc": "6b568236fca0d9d3156a07caea5d804831b8db1b08950dc17c49952d6a69c0f9"
+          "sector": 1,
+          "angle_deg": 351.56,
+          "desc": "2a568337bdb0f9d39562074aea5d80c833b899bb28951cc57849812d6c60c0f8"
         },
         {
           "x": 52,
           "y": 42,
           "score": 1098,
           "quad": 2,
-          "sector": 3,
-          "angle_deg": 340.31,
-          "desc": "7086cef17c55e0d931bb691a54edd3271668e54f8da1358bc9550d8a3af5937c"
+          "sector": 2,
+          "angle_deg": 345.94,
+          "desc": "72870cf07c55a2f9213b6b5a14edc2271f68e5779da1158fe9550d8b3af5917c"
         },
         {
           "x": 25,
@@ -3634,9 +3634,9 @@
           "y": 45,
           "score": 1920,
           "quad": 2,
-          "sector": 7,
-          "angle_deg": 317.81,
-          "desc": "e152bb75bca5c9733e6c368b7e16c85830f9d71348b8e856d84b617c686965bd"
+          "sector": 6,
+          "angle_deg": 323.44,
+          "desc": "e1529b75bca1cdf91e6c168b7e54885a30f953130abde856d84be37c686965bd"
         },
         {
           "x": 55,
@@ -3652,9 +3652,9 @@
           "y": 45,
           "score": 529,
           "quad": 2,
-          "sector": 13,
-          "angle_deg": 284.06,
-          "desc": "bcf0c8cfd0b41c2c5c75b8d9ac16a26ea4942111e6bae14577eda7b441451733"
+          "sector": 12,
+          "angle_deg": 289.69,
+          "desc": "b9d0884fd0b4082c7c75b8f1ec56a26e25942531d6ba694d77ed8fb441459321"
         },
         {
           "x": 31,
@@ -3679,9 +3679,9 @@
           "y": 46,
           "score": 1021,
           "quad": 2,
-          "sector": 11,
-          "angle_deg": 295.31,
-          "desc": "3d31b30c80ee3e24ebcc96c5c7366dd6e09548f4e652ca59b4ae90649f21dac7"
+          "sector": 10,
+          "angle_deg": 300.94,
+          "desc": "3d11330c80ae3e24ebec94c1ef366dd6e49dc8f4e65aca58b4af90648fa35a47"
         },
         {
           "x": 44,
@@ -3697,18 +3697,18 @@
           "y": 47,
           "score": 941,
           "quad": 2,
-          "sector": 12,
-          "angle_deg": 289.69,
-          "desc": "3dd19e5cc26e3aacfd6db8f74f3e63c6e5b408b6e65a785db5ce98b6d777dfc3"
+          "sector": 11,
+          "angle_deg": 295.31,
+          "desc": "3dd1ba5c826e3a24fd7cbce34f366346e5b44cf6e65348ddb5ef8ca4df75dbc3"
         },
         {
           "x": 33,
           "y": 48,
           "score": 627,
           "quad": 3,
-          "sector": 3,
-          "angle_deg": 199.69,
-          "desc": "207aecef00f0af5c0ac5fab99ce0ee789e91211bdee7a37053613ac535c22239"
+          "sector": 2,
+          "angle_deg": 194.06,
+          "desc": "a87ae8ef00f0ab1c08c5fe19bc60ac789b912113d2e7a2504261224415ce2239"
         },
         {
           "x": 38,
@@ -3751,36 +3751,36 @@
           "y": 49,
           "score": 972,
           "quad": 2,
-          "sector": 12,
-          "angle_deg": 289.69,
-          "desc": "9fa8f60a8bef7326ebca94e5e6b76fd455a3e7ece55fca39b53e12e09e0a5fc3"
+          "sector": 11,
+          "angle_deg": 295.31,
+          "desc": "dfaaf60a8bef7626eb8894e5e7b76fd4d1afffece55bca39bd3e16e18e035fc7"
         },
         {
           "x": 39,
           "y": 50,
           "score": 1646,
           "quad": 2,
-          "sector": 12,
-          "angle_deg": 289.69,
-          "desc": "5d3ab72d87eb6bb6ccc5f4ede77cc47a839718e3e7d2ea70acae1226256c6ad3"
+          "sector": 11,
+          "angle_deg": 295.31,
+          "desc": "5d78f54d83eb7a04e8c5f4ade77ce47cef9718c1e7d2ea7d88e23a0405646ec3"
         },
         {
           "x": 46,
           "y": 50,
           "score": 1283,
           "quad": 2,
-          "sector": 13,
-          "angle_deg": 284.06,
-          "desc": "3452aa6b8c018e3b1c3eabd96c56e038b4b5e173cc7a80e5784b1fd54c67a539"
+          "sector": 12,
+          "angle_deg": 289.69,
+          "desc": "3472aa6f8c258e3a1c3dabf96c56c03a34b4f1524c7be07579670fd64c679931"
         },
         {
           "x": 50,
           "y": 50,
           "score": 1788,
           "quad": 2,
-          "sector": 14,
-          "angle_deg": 278.44,
-          "desc": "2162a2ff7c25eef81f9e63cba874c83374b9f17368ec52f7fb43c11e38d1b47d"
+          "sector": 13,
+          "angle_deg": 284.06,
+          "desc": "2962e2ff3c25eefa1f8e634bb84cc83374b9f17368ec4273fe43603a7cdba471"
         },
         {
           "x": 68,
@@ -3805,18 +3805,18 @@
           "y": 51,
           "score": 1025,
           "quad": 3,
-          "sector": 11,
-          "angle_deg": 244.69,
-          "desc": "3b87324a1a4de0f13dba894162d873a63720f77e082ac0c8f517cd9b7637d9d8"
+          "sector": 10,
+          "angle_deg": 239.06,
+          "desc": "3b83025a5a04f8f93d3aa9f1425873a6b520f37e4c2848ccf617cdbb7e179d49"
         },
         {
           "x": 43,
           "y": 51,
           "score": 1242,
           "quad": 2,
-          "sector": 14,
-          "angle_deg": 278.44,
-          "desc": "04f8ae5fd4a1783a9c2dbbddedbea45ce5b6c843eed3e0c579ea1bb44c4683fb"
+          "sector": 13,
+          "angle_deg": 284.06,
+          "desc": "04f8ae5f1485783e9c2db9fdefba147ce5b48843c6f7e04579ee1ef44d6783e1"
         },
         {
           "x": 61,
@@ -3870,9 +3870,9 @@
           "y": 22,
           "score": 775,
           "quad": 1,
-          "sector": 12,
-          "angle_deg": 70.31,
-          "desc": "4cf8fc0793de7b26e9e5f8d4afbf664dcf9628a8c7defe4dbfec36ed1de4cf6b"
+          "sector": 11,
+          "angle_deg": 64.69,
+          "desc": "6cfcfc0791df7b36ede7e8fcadbde64dcf9628a987de5e49afcc328c9d6c8f43"
         },
         {
           "x": 56,
@@ -3897,9 +3897,9 @@
           "y": 24,
           "score": 1274,
           "quad": 1,
-          "sector": 8,
-          "angle_deg": 47.81,
-          "desc": "57feeec7ff8d4d7a81ee639eb5d5caf99afeec42abbddd83cdd870fd40eaa37e"
+          "sector": 7,
+          "angle_deg": 42.19,
+          "desc": "56feeee7ff854d5a80ae639e91f59ad93affec43abbdd5c3c9d9f0fd6aeaa17e"
         },
         {
           "x": 49,
@@ -3915,9 +3915,9 @@
           "y": 25,
           "score": 1155,
           "quad": 1,
-          "sector": 8,
-          "angle_deg": 47.81,
-          "desc": "47faeef73fc55f1a80ee639cbcecc459dedee94b3ebdfdc359503c8f44e0337f"
+          "sector": 7,
+          "angle_deg": 42.19,
+          "desc": "657aeef73fc56f9a80ee639c1eece459fedfe94b2fbdfec35956348f5ee8227d"
         },
         {
           "x": 28,
@@ -3933,9 +3933,9 @@
           "y": 26,
           "score": 931,
           "quad": 1,
-          "sector": 13,
-          "angle_deg": 75.94,
-          "desc": "73a57180477ee389c439d43033bf77b34b287edc334b9fbca3346e93b3bf9416"
+          "sector": 12,
+          "angle_deg": 70.31,
+          "desc": "73ad6180437ee3c96411d535333b77a14b207f5c11430fbc03346e83b39f1414"
         },
         {
           "x": 55,
@@ -3951,9 +3951,9 @@
           "y": 27,
           "score": 775,
           "quad": 1,
-          "sector": 14,
-          "angle_deg": 81.56,
-          "desc": "84da7c5b2ec55a34ff5c36ed6f928858a53768aa1f74ea59efc61f4508404cab"
+          "sector": 13,
+          "angle_deg": 75.94,
+          "desc": "deda7c5f3ec55a36ff5436ec6f8288588536682a9ff46e59ffc61fc50460efaf"
         },
         {
           "x": 39,
@@ -3969,9 +3969,9 @@
           "y": 30,
           "score": 497,
           "quad": 0,
-          "sector": 10,
-          "angle_deg": 120.94,
-          "desc": "834e8bd1f7219c4e5f68b2123846189a108c5912683d2d6b7872cb704358a224"
+          "sector": 9,
+          "angle_deg": 126.56,
+          "desc": "83468351e7219d4e1f48ba127846989a108c5902687d2d297872eb704b58a324"
         },
         {
           "x": 32,
@@ -4005,9 +4005,9 @@
           "y": 32,
           "score": 606,
           "quad": 1,
-          "sector": 8,
-          "angle_deg": 47.81,
-          "desc": "7826b42a0445e3bd1ed1fce96bc8cc30d511359f4cc6e271be470e152525ded8"
+          "sector": 7,
+          "angle_deg": 42.19,
+          "desc": "7812b42a4445e3fd1ef1fee979e8dc34f500155f4c46e0713f440e15ad05ded8"
         },
         {
           "x": 43,
@@ -4023,27 +4023,27 @@
           "y": 33,
           "score": 505,
           "quad": 2,
-          "sector": 13,
-          "angle_deg": 284.06,
-          "desc": "84f8ac7f4c854e329f553ecdac328878a4b60851c6e062547dcc1784494083b1"
+          "sector": 12,
+          "angle_deg": 289.69,
+          "desc": "8cf8ba7d04814e261f75becdac328879a4b4085346e062557fce17844d41c131"
         },
         {
           "x": 31,
           "y": 34,
           "score": 838,
           "quad": 2,
-          "sector": 6,
-          "angle_deg": 323.44,
-          "desc": "1da9f6afc4fe6b9ac0a74197bc3cc677efde3259e69ed120bf6c32ae85cc935f"
+          "sector": 5,
+          "angle_deg": 329.06,
+          "desc": "3db9f4af84ff6f8ec0f7489dbe3cc667efdc22c9e69ed360bf4c328e4dc5935f"
         },
         {
           "x": 50,
           "y": 34,
           "score": 1702,
           "quad": 2,
-          "sector": 3,
-          "angle_deg": 340.31,
-          "desc": "758069885a55320c22ff44b5166876c5ffccf6d6f403d39a1b00fca8938594e5"
+          "sector": 2,
+          "angle_deg": 345.94,
+          "desc": "75b069884a55220d22fbc429122876557fecf6d2f403d39a2105ece8128794e5"
         },
         {
           "x": 23,
@@ -4059,27 +4059,27 @@
           "y": 35,
           "score": 933,
           "quad": 3,
-          "sector": 3,
-          "angle_deg": 199.69,
-          "desc": "20488cda4050fb859551b42128aa0450fd0901cb1066237403613f0571144429"
+          "sector": 2,
+          "angle_deg": 194.06,
+          "desc": "20480c524150e3851541b46828ea0400fd0900db1066337423613f01610440a8"
         },
         {
           "x": 39,
           "y": 35,
           "score": 1686,
           "quad": 2,
-          "sector": 8,
-          "angle_deg": 312.19,
-          "desc": "b4529b7f7c81c93bbf7c27ab7a168859b5b9d1536ebc60d7d843bf7c484374bd"
+          "sector": 7,
+          "angle_deg": 317.81,
+          "desc": "b4569b7f7c81c9bbbf7c27ab7a54885835b9d1532ebc6057f843fb7c486175bd"
         },
         {
           "x": 43,
           "y": 35,
           "score": 815,
           "quad": 2,
-          "sector": 12,
-          "angle_deg": 289.69,
-          "desc": "28c2dbe33835cd7b22be631b5e60ca38bef9e17b18ad8143dc473dcd72f3e1fd"
+          "sector": 11,
+          "angle_deg": 295.31,
+          "desc": "28c2dbe33835cdfb22ba235a5e64ea19bcf9d17308ada9d3dc479dcd72f369fd"
         },
         {
           "x": 21,
@@ -4095,18 +4095,18 @@
           "y": 37,
           "score": 1639,
           "quad": 2,
-          "sector": 10,
-          "angle_deg": 300.94,
-          "desc": "b052fa7f34a50a301f3cb7e9ee12e858b5fdd1536e34e2d6fccf17fc484375bd"
+          "sector": 9,
+          "angle_deg": 306.56,
+          "desc": "e052fb7f34a5cb721e3cb7e96a12c878a5f9d1536e74e256fcc7537c404374bd"
         },
         {
           "x": 43,
           "y": 37,
           "score": 1049,
           "quad": 2,
-          "sector": 15,
-          "angle_deg": 272.81,
-          "desc": "20e2dbeb7c552e39239e63db3e60c21136dce15358a953f3fd4f2ddc5ed3e475"
+          "sector": 14,
+          "angle_deg": 278.44,
+          "desc": "28e2dbe37c158e79239a63fb6e60c215b658e15358a813f3fc4f2ddc46d1e575"
         },
         {
           "x": 45,
@@ -4158,27 +4158,27 @@
           "y": 39,
           "score": 1131,
           "quad": 2,
-          "sector": 12,
-          "angle_deg": 289.69,
-          "desc": "1dd9da1c80ee3a24ef7fbcf7cf366bd6e1b468fdc65a485db7ee9ce49763dfc3"
+          "sector": 11,
+          "angle_deg": 295.31,
+          "desc": "3dd1ba1c88ee3e24ffbebcc14f326bd6e4b4ccfcc65a4a5cb5ae9ce4de23dbc7"
         },
         {
           "x": 28,
           "y": 40,
           "score": 686,
           "quad": 3,
-          "sector": 5,
-          "angle_deg": 210.94,
-          "desc": "04fac4ea4314ff8e86c5f8bf1c84ae39bc9221ab106e81711768bab531c2a529"
+          "sector": 4,
+          "angle_deg": 205.31,
+          "desc": "04fac4ef4190ff8e82e5f81c1ca4ae78bc9221ab106ea1711360ba9535c22129"
         },
         {
           "x": 45,
           "y": 40,
           "score": 1318,
           "quad": 2,
-          "sector": 13,
-          "angle_deg": 284.06,
-          "desc": "3a42e2f074a5aef91af9436bba6cd4d970c977d308a9ba12b94f46b86cb98475"
+          "sector": 12,
+          "angle_deg": 289.69,
+          "desc": "3a4672f034a5aff91ee90b49ba6cd4d952c177d308a9ba02af474eb86ca98474"
         }
       ]
     }

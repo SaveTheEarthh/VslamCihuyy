@@ -33,6 +33,7 @@ module orb_frontend_top #(
     input  wire         in_valid,
     input  wire [7:0]   in_pixel,      // Q8.0 unsigned grayscale input
     input  wire [7:0]   thr,           // Q8.0 unsigned FAST threshold
+    input  wire [31:0]  tile_cfg = 32'd0, // {15'd0, en, max_hi[3:0], max_lo[3:0], thr_lo[7:0]}
 
     // Level 0 intermediate streams
     output wire         l0_g_valid,   output wire [7:0]   l0_g_pixel,
@@ -116,6 +117,11 @@ module orb_frontend_top #(
     localparam int H3 = osz(H2);
     localparam int WIN_BITS = vslam_cfg_pkg::PATCH_WIN * vslam_cfg_pkg::PATCH_WIN * vslam_cfg_pkg::BRIEF_PIX_W; // 8214 bits
     localparam int META_W   = 12 + 12 + 12 + 2 + 4; // {score[11:0], y[11:0], x[11:0], quad[1:0], sector[3:0]}
+    // BRAM-neutral kp_fifo rebalance (at default KP_FIFO_AW=10 -> 2+1+0.5+0.5 = 4 BRAM36)
+    localparam int KP_AW_L0 = KP_FIFO_AW + 1;
+    localparam int KP_AW_L1 = KP_FIFO_AW;
+    localparam int KP_AW_L2 = (KP_FIFO_AW > 2) ? (KP_FIFO_AW - 1) : KP_FIFO_AW;
+    localparam int KP_AW_L3 = (KP_FIFO_AW > 2) ? (KP_FIFO_AW - 1) : KP_FIFO_AW;
 
     // ---- Image pyramid -----------------------------------------------------
     wire       p1_valid, p2_valid, p3_valid;
@@ -152,7 +158,7 @@ module orb_frontend_top #(
                 .IMG_W           (IMG_W),
                 .IMG_H           (IMG_H),
                 .N_SECT          (N_SECT),
-                .KP_FIFO_AW      (KP_FIFO_AW),
+                .KP_FIFO_AW      (KP_AW_L0),
                 .PATTERN_FILE    (PATTERN_FILE),
                 .EXTERNAL_RBRIEF (1)
             ) u_ext0 (
@@ -161,6 +167,7 @@ module orb_frontend_top #(
                 .in_valid     (in_valid),
                 .in_pixel     (in_pixel),
                 .thr          (thr),
+                .tile_cfg     (tile_cfg),
                 .g_valid      (l0_g_valid),   .g_pixel    (l0_g_pixel),
                 .fs_valid     (l0_fs_valid),  .fs_score   (l0_fs_score),
                 .kp_valid     (l0_kp_valid),  .kp_data    (l0_kp_data),
@@ -181,7 +188,7 @@ module orb_frontend_top #(
                 .IMG_W           (W1),
                 .IMG_H           (H1),
                 .N_SECT          (N_SECT),
-                .KP_FIFO_AW      (KP_FIFO_AW),
+                .KP_FIFO_AW      (KP_AW_L1),
                 .PATTERN_FILE    (PATTERN_FILE),
                 .EXTERNAL_RBRIEF (1)
             ) u_ext1 (
@@ -190,6 +197,7 @@ module orb_frontend_top #(
                 .in_valid     (p1_valid),
                 .in_pixel     (p1_pixel),
                 .thr          (thr),
+                .tile_cfg     (tile_cfg),
                 .g_valid      (l1_g_valid),   .g_pixel    (l1_g_pixel),
                 .fs_valid     (l1_fs_valid),  .fs_score   (l1_fs_score),
                 .kp_valid     (l1_kp_valid),  .kp_data    (l1_kp_data),
@@ -210,7 +218,7 @@ module orb_frontend_top #(
                 .IMG_W           (W2),
                 .IMG_H           (H2),
                 .N_SECT          (N_SECT),
-                .KP_FIFO_AW      (KP_FIFO_AW),
+                .KP_FIFO_AW      (KP_AW_L2),
                 .PATTERN_FILE    (PATTERN_FILE),
                 .EXTERNAL_RBRIEF (1)
             ) u_ext2 (
@@ -219,6 +227,7 @@ module orb_frontend_top #(
                 .in_valid     (p2_valid),
                 .in_pixel     (p2_pixel),
                 .thr          (thr),
+                .tile_cfg     (tile_cfg),
                 .g_valid      (l2_g_valid),   .g_pixel    (l2_g_pixel),
                 .fs_valid     (l2_fs_valid),  .fs_score   (l2_fs_score),
                 .kp_valid     (l2_kp_valid),  .kp_data    (l2_kp_data),
@@ -239,7 +248,7 @@ module orb_frontend_top #(
                 .IMG_W           (W3),
                 .IMG_H           (H3),
                 .N_SECT          (N_SECT),
-                .KP_FIFO_AW      (KP_FIFO_AW),
+                .KP_FIFO_AW      (KP_AW_L3),
                 .PATTERN_FILE    (PATTERN_FILE),
                 .EXTERNAL_RBRIEF (1)
             ) u_ext3 (
@@ -248,6 +257,7 @@ module orb_frontend_top #(
                 .in_valid     (p3_valid),
                 .in_pixel     (p3_pixel),
                 .thr          (thr),
+                .tile_cfg     (tile_cfg),
                 .g_valid      (l3_g_valid),   .g_pixel    (l3_g_pixel),
                 .fs_valid     (l3_fs_valid),  .fs_score   (l3_fs_score),
                 .kp_valid     (l3_kp_valid),  .kp_data    (l3_kp_data),
@@ -266,27 +276,35 @@ module orb_frontend_top #(
 
             assign kp_ovf = lvl_kp_ovf;
 
-            // ---- 1-deep CE holding registers (4 levels) -> aged round-robin -> 1x shared rbrief_fast ----
+            // ---- 2-deep non-shifting CE ring FIFOs (4 levels) -> fullness-first aged RR -> 1x shared rbrief_fast ----
             logic [META_W-1:0]   lvl_ometa [0:3];
-            logic [3:0]          hold_v, aged, h_ovf, grant;
+            logic [1:0]          q_cnt     [0:3];
+            logic [3:0]          q_rptr, q_wptr, aged, h_ovf, grant;
+            logic [3:0]          q_req, q_full;
             logic [1:0]          rr_ptr, sel_lvl;
-            logic [META_W-1:0]   hold_meta [0:3];
-            logic [WIN_BITS-1:0] hold_win  [0:3];
+            logic [META_W-1:0]   head_meta [0:3];
+            logic [WIN_BITS-1:0] head_win  [0:3];
 
             for (genvar m = 0; m < 4; m++) begin : g_meta_pack
                 assign lvl_ometa[m] = {lvl_oscore[m], lvl_oy[m], lvl_ox[m], lvl_oquad[m], lvl_osector[m]};
+                assign q_req[m]     = (q_cnt[m] != 2'd0);
+                assign q_full[m]    = (q_cnt[m] == 2'd2);
             end
 
-            wire       any_req  = |hold_v;
-            wire [3:0] aged_req = hold_v & aged;
+            wire       any_req  = |q_req;
+            wire [3:0] aged_req = q_req & aged;
 
             always_comb begin
                 grant   = 4'b0000;
                 sel_lvl = rr_ptr;
-                if (|aged_req) begin
-                    // Aged entries break ties fastest-rate first (L0->L1->L2->L3) so L0
-                    // (min 2-cycle NMS spacing) is guaranteed service within 1 wait cycle
-                    // while fresh L0 never preempts an already-aged L1..L3 entry.
+                if (|q_full) begin
+                    // Full 2-deep rings are drained first (L0->L1->L2->L3 tie-break) so
+                    // back-to-back 2-cycle NMS bursts never trigger arb_ovf.
+                    if      (q_full[0]) begin grant = 4'b0001; sel_lvl = 2'd0; end
+                    else if (q_full[1]) begin grant = 4'b0010; sel_lvl = 2'd1; end
+                    else if (q_full[2]) begin grant = 4'b0100; sel_lvl = 2'd2; end
+                    else                begin grant = 4'b1000; sel_lvl = 2'd3; end
+                end else if (|aged_req) begin
                     if      (aged_req[0]) begin grant = 4'b0001; sel_lvl = 2'd0; end
                     else if (aged_req[1]) begin grant = 4'b0010; sel_lvl = 2'd1; end
                     else if (aged_req[2]) begin grant = 4'b0100; sel_lvl = 2'd2; end
@@ -294,28 +312,28 @@ module orb_frontend_top #(
                 end else begin
                     case (rr_ptr)
                         2'd0: begin
-                            if      (hold_v[0]) begin grant = 4'b0001; sel_lvl = 2'd0; end
-                            else if (hold_v[1]) begin grant = 4'b0010; sel_lvl = 2'd1; end
-                            else if (hold_v[2]) begin grant = 4'b0100; sel_lvl = 2'd2; end
-                            else if (hold_v[3]) begin grant = 4'b1000; sel_lvl = 2'd3; end
+                            if      (q_req[0]) begin grant = 4'b0001; sel_lvl = 2'd0; end
+                            else if (q_req[1]) begin grant = 4'b0010; sel_lvl = 2'd1; end
+                            else if (q_req[2]) begin grant = 4'b0100; sel_lvl = 2'd2; end
+                            else if (q_req[3]) begin grant = 4'b1000; sel_lvl = 2'd3; end
                         end
                         2'd1: begin
-                            if      (hold_v[1]) begin grant = 4'b0010; sel_lvl = 2'd1; end
-                            else if (hold_v[2]) begin grant = 4'b0100; sel_lvl = 2'd2; end
-                            else if (hold_v[3]) begin grant = 4'b1000; sel_lvl = 2'd3; end
-                            else if (hold_v[0]) begin grant = 4'b0001; sel_lvl = 2'd0; end
+                            if      (q_req[1]) begin grant = 4'b0010; sel_lvl = 2'd1; end
+                            else if (q_req[2]) begin grant = 4'b0100; sel_lvl = 2'd2; end
+                            else if (q_req[3]) begin grant = 4'b1000; sel_lvl = 2'd3; end
+                            else if (q_req[0]) begin grant = 4'b0001; sel_lvl = 2'd0; end
                         end
                         2'd2: begin
-                            if      (hold_v[2]) begin grant = 4'b0100; sel_lvl = 2'd2; end
-                            else if (hold_v[3]) begin grant = 4'b1000; sel_lvl = 2'd3; end
-                            else if (hold_v[0]) begin grant = 4'b0001; sel_lvl = 2'd0; end
-                            else if (hold_v[1]) begin grant = 4'b0010; sel_lvl = 2'd1; end
+                            if      (q_req[2]) begin grant = 4'b0100; sel_lvl = 2'd2; end
+                            else if (q_req[3]) begin grant = 4'b1000; sel_lvl = 2'd3; end
+                            else if (q_req[0]) begin grant = 4'b0001; sel_lvl = 2'd0; end
+                            else if (q_req[1]) begin grant = 4'b0010; sel_lvl = 2'd1; end
                         end
                         default: begin
-                            if      (hold_v[3]) begin grant = 4'b1000; sel_lvl = 2'd3; end
-                            else if (hold_v[0]) begin grant = 4'b0001; sel_lvl = 2'd0; end
-                            else if (hold_v[1]) begin grant = 4'b0010; sel_lvl = 2'd1; end
-                            else if (hold_v[2]) begin grant = 4'b0100; sel_lvl = 2'd2; end
+                            if      (q_req[3]) begin grant = 4'b1000; sel_lvl = 2'd3; end
+                            else if (q_req[0]) begin grant = 4'b0001; sel_lvl = 2'd0; end
+                            else if (q_req[1]) begin grant = 4'b0010; sel_lvl = 2'd1; end
+                            else if (q_req[2]) begin grant = 4'b0100; sel_lvl = 2'd2; end
                         end
                     endcase
                 end
@@ -323,45 +341,59 @@ module orb_frontend_top #(
 
             always_ff @(posedge clk) begin
                 if (rst) begin
-                    hold_v <= 4'b0000;
+                    q_rptr <= 4'b0000;
+                    q_wptr <= 4'b0000;
                     aged   <= 4'b0000;
                     h_ovf  <= 4'b0000;
                     rr_ptr <= 2'd0;
+                    for (int s = 0; s < 4; s++) begin
+                        q_cnt[s] <= 2'd0;
+                    end
                 end else begin
                     if (any_req) rr_ptr <= sel_lvl + 2'd1;
                     for (int s = 0; s < 4; s++) begin
-                        if (lvl_ovalid[s] && (!hold_v[s] || grant[s])) begin
-                            hold_v[s] <= 1'b1;
-                            aged[s]   <= 1'b0;
-                        end else if (grant[s]) begin
-                            hold_v[s] <= 1'b0;
-                            aged[s]   <= 1'b0;
-                        end else begin
-                            if (lvl_ovalid[s] && hold_v[s] && !grant[s])
-                                h_ovf[s] <= 1'b1;
-                            if (hold_v[s])
-                                aged[s] <= 1'b1;
-                        end
+                        logic do_push, do_pop;
+                        do_push = lvl_ovalid[s] && (!q_full[s] || grant[s]);
+                        do_pop  = grant[s];
+                        if (do_push) q_wptr[s] <= ~q_wptr[s];
+                        if (do_pop)  q_rptr[s] <= ~q_rptr[s];
+                        if (do_push && !do_pop)      q_cnt[s] <= q_cnt[s] + 2'd1;
+                        else if (!do_push && do_pop) q_cnt[s] <= q_cnt[s] - 2'd1;
+                        if (lvl_ovalid[s] && q_full[s] && !grant[s])
+                            h_ovf[s] <= 1'b1;
+                        if (do_pop || ((q_cnt[s] == 2'd0) && !do_push))
+                            aged[s] <= 1'b0;
+                        else if (q_req[s])
+                            aged[s] <= 1'b1;
                     end
                 end
             end
 
-            // Unreset data holding registers -> pure CE FFs, zero shift mux LUTs
+            // Unreset 2-slot CE-only ring storage per level -> zero shift mux LUTs
             for (genvar s = 0; s < 4; s++) begin : g_hold
+                logic [META_W-1:0]   slot_meta0, slot_meta1;
+                logic [WIN_BITS-1:0] slot_win0,  slot_win1;
+                wire do_push_s = lvl_ovalid[s] && (!q_full[s] || grant[s]);
                 always_ff @(posedge clk) begin
-                    if (lvl_ovalid[s] && (!hold_v[s] || grant[s])) begin
-                        hold_meta[s] <= lvl_ometa[s];
-                        hold_win[s]  <= lvl_owin[s];
+                    if (do_push_s && !q_wptr[s]) begin
+                        slot_meta0 <= lvl_ometa[s];
+                        slot_win0  <= lvl_owin[s];
+                    end
+                    if (do_push_s && q_wptr[s]) begin
+                        slot_meta1 <= lvl_ometa[s];
+                        slot_win1  <= lvl_owin[s];
                     end
                 end
+                assign head_meta[s] = q_rptr[s] ? slot_meta1 : slot_meta0;
+                assign head_win[s]  = q_rptr[s] ? slot_win1  : slot_win0;
             end
 
-            wire [META_W-1:0]   sel_meta = grant[0] ? hold_meta[0] :
-                                           grant[1] ? hold_meta[1] :
-                                           grant[2] ? hold_meta[2] : hold_meta[3];
-            wire [WIN_BITS-1:0] sel_win  = grant[0] ? hold_win[0]  :
-                                           grant[1] ? hold_win[1]  :
-                                           grant[2] ? hold_win[2]  : hold_win[3];
+            wire [META_W-1:0]   sel_meta = grant[0] ? head_meta[0] :
+                                           grant[1] ? head_meta[1] :
+                                           grant[2] ? head_meta[2] : head_meta[3];
+            wire [WIN_BITS-1:0] sel_win  = grant[0] ? head_win[0]  :
+                                           grant[1] ? head_win[1]  :
+                                           grant[2] ? head_win[2]  : head_win[3];
 
             // Stage-0 register isolates 4:1 window mux from 64:1 rbrief_fast mux
             logic                rb_v_s0;
@@ -452,25 +484,25 @@ module orb_frontend_top #(
 
         end else begin : g_fe_only
             orb_frontend_level #(.IMG_W(IMG_W), .IMG_H(IMG_H)) u_fe0 (
-                .clk(clk), .rst(rst), .in_valid(in_valid), .in_pixel(in_pixel), .thr(thr),
+                .clk(clk), .rst(rst), .in_valid(in_valid), .in_pixel(in_pixel), .thr(thr), .tile_cfg(tile_cfg),
                 .g_valid(l0_g_valid), .g_pixel(l0_g_pixel),
                 .fs_valid(l0_fs_valid), .fs_score(l0_fs_score),
                 .kp_valid(l0_kp_valid), .kp_data(l0_kp_data)
             );
             orb_frontend_level #(.IMG_W(W1), .IMG_H(H1)) u_fe1 (
-                .clk(clk), .rst(rst), .in_valid(p1_valid), .in_pixel(p1_pixel), .thr(thr),
+                .clk(clk), .rst(rst), .in_valid(p1_valid), .in_pixel(p1_pixel), .thr(thr), .tile_cfg(tile_cfg),
                 .g_valid(l1_g_valid), .g_pixel(l1_g_pixel),
                 .fs_valid(l1_fs_valid), .fs_score(l1_fs_score),
                 .kp_valid(l1_kp_valid), .kp_data(l1_kp_data)
             );
             orb_frontend_level #(.IMG_W(W2), .IMG_H(H2)) u_fe2 (
-                .clk(clk), .rst(rst), .in_valid(p2_valid), .in_pixel(p2_pixel), .thr(thr),
+                .clk(clk), .rst(rst), .in_valid(p2_valid), .in_pixel(p2_pixel), .thr(thr), .tile_cfg(tile_cfg),
                 .g_valid(l2_g_valid), .g_pixel(l2_g_pixel),
                 .fs_valid(l2_fs_valid), .fs_score(l2_fs_score),
                 .kp_valid(l2_kp_valid), .kp_data(l2_kp_data)
             );
             orb_frontend_level #(.IMG_W(W3), .IMG_H(H3)) u_fe3 (
-                .clk(clk), .rst(rst), .in_valid(p3_valid), .in_pixel(p3_pixel), .thr(thr),
+                .clk(clk), .rst(rst), .in_valid(p3_valid), .in_pixel(p3_pixel), .thr(thr), .tile_cfg(tile_cfg),
                 .g_valid(l3_g_valid), .g_pixel(l3_g_pixel),
                 .fs_valid(l3_fs_valid), .fs_score(l3_fs_score),
                 .kp_valid(l3_kp_valid), .kp_data(l3_kp_data)

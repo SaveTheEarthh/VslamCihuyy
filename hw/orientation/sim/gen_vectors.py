@@ -73,7 +73,7 @@ def main():
     ap.add_argument("--w", type=int, default=96)
     ap.add_argument("--h", type=int, default=64)
     ap.add_argument("--sectors", type=int, default=int(CFG.N_SECT))
-    ap.add_argument("--rounding", default="paper", choices=["paper", "nearest"])
+    ap.add_argument("--rounding", default="nearest", choices=["paper", "nearest"])
     ap.add_argument("--frac-bits", type=int, default=int(CFG.ORIENT_TAN_FRAC))
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--out-dir", default=HERE)
