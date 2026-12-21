@@ -9,6 +9,10 @@
 //   VSLAM_ADAPTIVE_THR=0|1      (adaptive FAST threshold; default 0 = fixed iniThFAST)
 //   VSLAM_ADAPTIVE_MIN_THR=8    (floor for adaptive FAST threshold, [5..25])
 //   VSLAM_ADAPTIVE_MAX_THR=35   (ceiling for adaptive FAST threshold, [15..60])
+//   VSLAM_TILE_GATE=0|1         (32x32 dual-threshold tile gate; default 0 = bypass)
+//   VSLAM_TILE_THR_LO=7         (secondary low FAST threshold for dark tiles, [1..255])
+//   VSLAM_TILE_MAX_LO=2         (max low-threshold keypoints per 32x32 tile, [0..15])
+//   VSLAM_TILE_MAX_HI=12        (max primary keypoints per 32x32 tile, [0..15])
 //   VSLAM_FPGA_STATS=0|1        (print telemetry summary on exit)
 // ============================================================================
 #pragma once
@@ -63,12 +67,17 @@ inline uint8_t parseEnvU8(const char* raw, uint8_t default_val, uint8_t lo, uint
 }  // namespace detail
 
 struct FpgaRuntimeFlags {
-    bool use_extract         = false;
-    bool use_match           = false;
-    bool log_stats           = false;
-    bool adaptive_thr        = false;
-    uint8_t adaptive_min_thr = 8u;
-    uint8_t adaptive_max_thr = vslam_cfg::FAST_THR;
+    bool     use_extract      = false;
+    bool     use_match        = false;
+    bool     log_stats        = false;
+    bool     adaptive_thr     = false;
+    uint8_t  adaptive_min_thr = 8u;
+    uint8_t  adaptive_max_thr = vslam_cfg::FAST_THR;
+    bool     tile_gate        = false;
+    uint8_t  tile_thr_lo      = 7u;
+    uint8_t  tile_max_lo      = 2u;
+    uint8_t  tile_max_hi      = 12u;
+    uint32_t tile_cfg         = 0u;
 
     static FpgaRuntimeFlags fromEnv() {
         FpgaRuntimeFlags flags;
@@ -83,6 +92,12 @@ struct FpgaRuntimeFlags {
         if (flags.adaptive_max_thr < flags.adaptive_min_thr) {
             flags.adaptive_max_thr = flags.adaptive_min_thr;
         }
+        flags.tile_gate   = detail::parseEnvBool(std::getenv("VSLAM_TILE_GATE"), false);
+        flags.tile_thr_lo = detail::parseEnvU8(std::getenv("VSLAM_TILE_THR_LO"), 7u, 1u, 255u);
+        flags.tile_max_lo = detail::parseEnvU8(std::getenv("VSLAM_TILE_MAX_LO"), 2u, 0u, 15u);
+        flags.tile_max_hi = detail::parseEnvU8(std::getenv("VSLAM_TILE_MAX_HI"), 12u, 0u, 15u);
+        flags.tile_cfg    = vslam_pl::packTileCfg(
+            flags.tile_gate, flags.tile_max_hi, flags.tile_max_lo, flags.tile_thr_lo);
         return flags;
     }
 };
@@ -106,11 +121,10 @@ public:
         match_pairs_sum_ += static_cast<uint64_t>(n_matches > 0 ? n_matches : 0);
     }
 
-    void recordAdaptiveState(uint64_t retries, uint64_t ovf_bumps, uint8_t last_thr) {
+    void recordAdaptiveState(uint64_t retries, uint8_t last_thr) {
         std::lock_guard<std::mutex> lk(mu_);
         adaptive_reported_ = true;
         adaptive_retries_  = retries;
-        adaptive_ovf_bumps_ = ovf_bumps;
         adaptive_last_thr_ = last_thr;
     }
 
@@ -125,7 +139,6 @@ public:
         match_pairs_sum_    = 0;
         adaptive_reported_  = false;
         adaptive_retries_   = 0;
-        adaptive_ovf_bumps_ = 0;
         adaptive_last_thr_  = vslam_cfg::FAST_THR;
     }
 
@@ -158,7 +171,6 @@ public:
            << " total_init_matches=" << match_pairs_sum_;
         if (adaptive_reported_) {
             os << " | retries=" << adaptive_retries_
-               << " ovf_bumps=" << adaptive_ovf_bumps_
                << " last_thr=" << static_cast<unsigned>(adaptive_last_thr_);
         }
         return os.str();
@@ -175,7 +187,6 @@ private:
     uint64_t match_pairs_sum_    = 0;
     bool     adaptive_reported_  = false;
     uint64_t adaptive_retries_   = 0;
-    uint64_t adaptive_ovf_bumps_ = 0;
     uint8_t  adaptive_last_thr_  = vslam_cfg::FAST_THR;
 };
 
@@ -194,7 +205,6 @@ public:
     uint8_t selectThr(uint8_t ini_thr, uint8_t min_thr, uint8_t max_thr) {
         std::lock_guard<std::mutex> lk(mu_);
         cur_thr_ = clampU8(ini_thr, min_thr, max_thr);
-        initialized_ = true;
         return cur_thr_;
     }
 
@@ -222,7 +232,6 @@ public:
         (void)st;
         std::lock_guard<std::mutex> lk(mu_);
         cur_thr_ = clampU8(ini_thr, min_thr, max_thr);
-        initialized_ = true;
         return cur_thr_;
     }
 
@@ -236,17 +245,10 @@ public:
         return retries_;
     }
 
-    uint64_t ovfBumps() const {
-        std::lock_guard<std::mutex> lk(mu_);
-        return ovf_bumps_;
-    }
-
     void reset() {
         std::lock_guard<std::mutex> lk(mu_);
         cur_thr_ = vslam_cfg::FAST_THR;
-        initialized_ = false;
         retries_ = 0;
-        ovf_bumps_ = 0;
     }
 
 private:
@@ -254,17 +256,9 @@ private:
         return std::max(lo, std::min(hi, v));
     }
 
-    static uint8_t clampU8Int(int v, uint8_t lo, uint8_t hi) {
-        if (v < static_cast<int>(lo)) return lo;
-        if (v > static_cast<int>(hi)) return hi;
-        return static_cast<uint8_t>(v);
-    }
-
     mutable std::mutex mu_;
-    uint8_t  cur_thr_     = vslam_cfg::FAST_THR;
-    bool     initialized_ = false;
-    uint64_t retries_     = 0;
-    uint64_t ovf_bumps_   = 0;
+    uint8_t  cur_thr_ = vslam_cfg::FAST_THR;
+    uint64_t retries_ = 0;
 };
 
 inline const FpgaRuntimeFlags& getFpgaRuntimeFlags() {
@@ -282,6 +276,10 @@ inline bool isFpgaMatchEnabled() {
 
 inline bool isFpgaAdaptiveThrEnabled() {
     return getFpgaRuntimeFlags().adaptive_thr;
+}
+
+inline uint32_t getFpgaTileCfg() {
+    return getFpgaRuntimeFlags().tile_cfg;
 }
 
 inline AdaptiveFastController& getGlobalAdaptiveFast() {

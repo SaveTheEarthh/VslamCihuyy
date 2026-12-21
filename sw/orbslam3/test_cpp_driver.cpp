@@ -14,10 +14,12 @@ extern "C" {
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <sstream>
 #include <stdexcept>
@@ -277,48 +279,170 @@ public:
           fake_match_bytes_(std::move(fake_match_bytes)) {}
 
     std::map<uint32_t, uint32_t> regs;
+    FakeMmio* dma0_peer           = nullptr;
+    FakeMmio* dma1_peer           = nullptr;
+    bool      enforce_busy_abort   = false;
+    int       ext_abort_polls      = 0;
+    int       mat_abort_polls      = 0;
+    bool      ext_abort_written    = false;
+    bool      mat_abort_written    = false;
+    int       stale_mm2s_polls     = 0;
+    int       stale_s2mm_polls     = 0;
+    bool      inject_mm2s_err_once = false;
+    bool      inject_s2mm_err_once = false;
 
     uint32_t read32(uint32_t offset) override {
+        if (name_ == "dma0" || name_ == "dma1") {
+            if (offset == vslam_pl::DMA_MM2S_DMASR && stale_mm2s_polls > 0) {
+                --stale_mm2s_polls;
+                if (stale_mm2s_polls == 0) {
+                    regs[vslam_pl::DMA_MM2S_DMASR] |= vslam_pl::DMA_SR_IOC_IRQ;
+                }
+            } else if (offset == vslam_pl::DMA_S2MM_DMASR && stale_s2mm_polls > 0) {
+                --stale_s2mm_polls;
+                if (stale_s2mm_polls == 0) {
+                    if (name_ == "dma0") {
+                        completeDma0();
+                    } else {
+                        completeDma1();
+                    }
+                }
+            }
+        } else if (name_ == "pl") {
+            if (offset == vslam_pl::EXT_REG_CTRL && ext_abort_written && ext_abort_polls > 0) {
+                assert(dma0_peer != nullptr);
+                assert((dma0_peer->regs[vslam_pl::DMA_S2MM_DMACR] & vslam_pl::DMA_CR_RUNSTOP) != 0u);
+                assert(dma0_peer->regs[vslam_pl::DMA_S2MM_LENGTH] > 0u);
+                assert((dma0_peer->regs[vslam_pl::DMA_S2MM_DMASR] & vslam_pl::DMA_SR_IDLE) == 0u);
+                --ext_abort_polls;
+                if (ext_abort_polls == 0) {
+                    ext_abort_written = false;
+                    regs[vslam_pl::EXT_REG_CTRL] = vslam_pl::EXT_STAT_DONE;
+                    dma0_peer->regs[vslam_pl::DMA_S2MM_DMASR] =
+                        vslam_pl::DMA_SR_IDLE | vslam_pl::DMA_SR_IOC_IRQ;
+                }
+            } else if (offset == vslam_pl::MAT_REG_CTRL && mat_abort_written && mat_abort_polls > 0) {
+                assert(dma1_peer != nullptr);
+                assert((dma1_peer->regs[vslam_pl::DMA_S2MM_DMACR] & vslam_pl::DMA_CR_RUNSTOP) != 0u);
+                assert(dma1_peer->regs[vslam_pl::DMA_S2MM_LENGTH] > 0u);
+                assert((dma1_peer->regs[vslam_pl::DMA_S2MM_DMASR] & vslam_pl::DMA_SR_IDLE) == 0u);
+                --mat_abort_polls;
+                if (mat_abort_polls == 0) {
+                    mat_abort_written = false;
+                    regs[vslam_pl::MAT_REG_CTRL] = vslam_pl::MAT_STAT_DONE;
+                    dma1_peer->regs[vslam_pl::DMA_S2MM_DMASR] =
+                        vslam_pl::DMA_SR_IDLE | vslam_pl::DMA_SR_IOC_IRQ;
+                }
+            }
+        }
         auto it = regs.find(offset);
         return (it == regs.end()) ? 0u : it->second;
     }
 
     void write32(uint32_t offset, uint32_t value) override {
         log_->push_back(WriteOp{name_, offset, value});
-        if (name_.rfind("dma", 0) == 0 &&
-            (offset == vslam_pl::DMA_MM2S_DMACR || offset == vslam_pl::DMA_S2MM_DMACR) &&
-            (value & vslam_pl::DMA_CR_RESET)) {
-            regs[offset] = 0u;
-            return;
+        if (name_.rfind("dma", 0) == 0) {
+            if ((offset == vslam_pl::DMA_MM2S_DMACR || offset == vslam_pl::DMA_S2MM_DMACR) &&
+                (value & vslam_pl::DMA_CR_RESET)) {
+                const bool s2mm_errored = (regs[vslam_pl::DMA_S2MM_DMASR] & vslam_pl::DMA_SR_ERR_MASK) != 0u;
+                if (enforce_busy_abort && pl_peer_ != nullptr && !s2mm_errored) {
+                    if (name_ == "dma0") {
+                        assert((pl_peer_->regs[vslam_pl::EXT_REG_CTRL] & vslam_pl::EXT_STAT_BUSY) == 0u);
+                    } else if (name_ == "dma1") {
+                        assert((pl_peer_->regs[vslam_pl::MAT_REG_CTRL] & vslam_pl::MAT_STAT_BUSY) == 0u);
+                    }
+                }
+                regs[offset] = 0u;
+                if (offset == vslam_pl::DMA_MM2S_DMACR) {
+                    regs[vslam_pl::DMA_MM2S_DMASR] = vslam_pl::DMA_SR_IDLE;
+                } else {
+                    regs[vslam_pl::DMA_S2MM_DMASR] = vslam_pl::DMA_SR_IDLE;
+                }
+                return;
+            }
+            if (offset == vslam_pl::DMA_MM2S_DMASR || offset == vslam_pl::DMA_S2MM_DMASR) {
+                regs[offset] &= ~value;
+                return;
+            }
         }
         regs[offset] = value;
 
-        if (name_ == "dma0" && offset == vslam_pl::DMA_MM2S_LENGTH) {
-            const uint64_t s2mm_da = static_cast<uint64_t>(regs[vslam_pl::DMA_S2MM_DA])
-                                   | (static_cast<uint64_t>(regs[vslam_pl::DMA_S2MM_DA_MSB]) << 32);
-            const size_t dst_off = static_cast<size_t>(s2mm_da - dma_buf_->physAddr());
-            std::memcpy(dma_buf_->data() + dst_off, fake_buf_a_.data(), fake_buf_a_.size());
-            regs[vslam_pl::DMA_MM2S_DMASR] = vslam_pl::DMA_SR_IDLE;
-            regs[vslam_pl::DMA_S2MM_DMASR] = vslam_pl::DMA_SR_IDLE;
-            regs[vslam_pl::DMA_S2MM_LENGTH] = static_cast<uint32_t>(fake_buf_a_.size());
-            pl_peer_->regs[vslam_pl::EXT_REG_CTRL]     = vslam_pl::EXT_STAT_DONE;
-            pl_peer_->regs[vslam_pl::EXT_REG_N_PIXELS] = 320u * 240u;
-            pl_peer_->regs[vslam_pl::EXT_REG_STATUS]   = 0u;
-            pl_peer_->regs[vslam_pl::EXT_REG_ERR_STAT] = 0u;
+        if (name_ == "pl" && offset == vslam_pl::EXT_REG_CTRL && (value & vslam_pl::EXT_CTRL_ABORT)) {
+            if (ext_abort_polls > 0) {
+                ext_abort_written = true;
+                regs[offset] = value | vslam_pl::EXT_STAT_BUSY;
+            }
+        } else if (name_ == "pl" && offset == vslam_pl::MAT_REG_CTRL && (value & vslam_pl::MAT_CTRL_ABORT)) {
+            if (mat_abort_polls > 0) {
+                mat_abort_written = true;
+                regs[offset] = value | vslam_pl::MAT_STAT_BUSY;
+            }
+        } else if (name_.rfind("dma", 0) == 0 && offset == vslam_pl::DMA_S2MM_LENGTH) {
+            regs[vslam_pl::DMA_S2MM_DMASR] &= ~vslam_pl::DMA_SR_IDLE;
+        } else if (name_ == "dma0" && offset == vslam_pl::DMA_MM2S_LENGTH) {
+            if (inject_mm2s_err_once) {
+                inject_mm2s_err_once = false;
+                regs[vslam_pl::DMA_MM2S_DMASR] = vslam_pl::DMA_SR_ERR_MASK | vslam_pl::DMA_SR_ERR_IRQ;
+                pl_peer_->regs[vslam_pl::EXT_REG_CTRL] = vslam_pl::EXT_STAT_BUSY;
+                return;
+            }
+            if (inject_s2mm_err_once) {
+                inject_s2mm_err_once = false;
+                regs[vslam_pl::DMA_MM2S_DMASR] = vslam_pl::DMA_SR_IDLE | vslam_pl::DMA_SR_IOC_IRQ;
+                regs[vslam_pl::DMA_S2MM_DMASR] =
+                    vslam_pl::DMA_SR_HALTED | vslam_pl::DMA_SR_ERR_MASK | vslam_pl::DMA_SR_ERR_IRQ;
+                pl_peer_->regs[vslam_pl::EXT_REG_CTRL] = vslam_pl::EXT_STAT_BUSY;
+                return;
+            }
+            if (stale_mm2s_polls > 0 || stale_s2mm_polls > 0) {
+                regs[vslam_pl::DMA_MM2S_DMASR] = vslam_pl::DMA_SR_IDLE;
+                regs[vslam_pl::DMA_S2MM_DMASR] = vslam_pl::DMA_SR_IDLE;
+                if (stale_mm2s_polls == 0) {
+                    regs[vslam_pl::DMA_MM2S_DMASR] |= vslam_pl::DMA_SR_IOC_IRQ;
+                }
+                return;
+            }
+            completeDma0();
         } else if (name_ == "dma1" && offset == vslam_pl::DMA_MM2S_LENGTH) {
-            const uint64_t s2mm_da = static_cast<uint64_t>(regs[vslam_pl::DMA_S2MM_DA])
-                                   | (static_cast<uint64_t>(regs[vslam_pl::DMA_S2MM_DA_MSB]) << 32);
-            const size_t dst_off = static_cast<size_t>(s2mm_da - dma_buf_->physAddr());
-            std::memcpy(dma_buf_->data() + dst_off, fake_match_bytes_.data(), fake_match_bytes_.size());
-            regs[vslam_pl::DMA_MM2S_DMASR] = vslam_pl::DMA_SR_IDLE;
-            regs[vslam_pl::DMA_S2MM_DMASR] = vslam_pl::DMA_SR_IDLE;
-            regs[vslam_pl::DMA_S2MM_LENGTH] = static_cast<uint32_t>(fake_match_bytes_.size());
-            pl_peer_->regs[vslam_pl::MAT_REG_CTRL]      = vslam_pl::MAT_STAT_DONE;
-            pl_peer_->regs[vslam_pl::MAT_REG_N_MATCHES] = 1u;
+            if (stale_mm2s_polls > 0 || stale_s2mm_polls > 0) {
+                regs[vslam_pl::DMA_MM2S_DMASR] = vslam_pl::DMA_SR_IDLE;
+                regs[vslam_pl::DMA_S2MM_DMASR] = vslam_pl::DMA_SR_IDLE;
+                if (stale_mm2s_polls == 0) {
+                    regs[vslam_pl::DMA_MM2S_DMASR] |= vslam_pl::DMA_SR_IOC_IRQ;
+                }
+                return;
+            }
+            completeDma1();
         }
     }
 
 private:
+    void completeDma0() {
+        const uint64_t s2mm_da = static_cast<uint64_t>(regs[vslam_pl::DMA_S2MM_DA])
+                               | (static_cast<uint64_t>(regs[vslam_pl::DMA_S2MM_DA_MSB]) << 32);
+        const size_t dst_off = static_cast<size_t>(s2mm_da - dma_buf_->physAddr());
+        std::memcpy(dma_buf_->data() + dst_off, fake_buf_a_.data(), fake_buf_a_.size());
+        regs[vslam_pl::DMA_MM2S_DMASR] = vslam_pl::DMA_SR_IDLE | vslam_pl::DMA_SR_IOC_IRQ;
+        regs[vslam_pl::DMA_S2MM_DMASR] = vslam_pl::DMA_SR_IDLE | vslam_pl::DMA_SR_IOC_IRQ;
+        regs[vslam_pl::DMA_S2MM_LENGTH] = static_cast<uint32_t>(fake_buf_a_.size());
+        pl_peer_->regs[vslam_pl::EXT_REG_CTRL]     = vslam_pl::EXT_STAT_DONE;
+        pl_peer_->regs[vslam_pl::EXT_REG_N_PIXELS] = 320u * 240u;
+        pl_peer_->regs[vslam_pl::EXT_REG_STATUS]   = 0u;
+        pl_peer_->regs[vslam_pl::EXT_REG_ERR_STAT] = 0u;
+    }
+
+    void completeDma1() {
+        const uint64_t s2mm_da = static_cast<uint64_t>(regs[vslam_pl::DMA_S2MM_DA])
+                               | (static_cast<uint64_t>(regs[vslam_pl::DMA_S2MM_DA_MSB]) << 32);
+        const size_t dst_off = static_cast<size_t>(s2mm_da - dma_buf_->physAddr());
+        std::memcpy(dma_buf_->data() + dst_off, fake_match_bytes_.data(), fake_match_bytes_.size());
+        regs[vslam_pl::DMA_MM2S_DMASR] = vslam_pl::DMA_SR_IDLE | vslam_pl::DMA_SR_IOC_IRQ;
+        regs[vslam_pl::DMA_S2MM_DMASR] = vslam_pl::DMA_SR_IDLE | vslam_pl::DMA_SR_IOC_IRQ;
+        regs[vslam_pl::DMA_S2MM_LENGTH] = static_cast<uint32_t>(fake_match_bytes_.size());
+        pl_peer_->regs[vslam_pl::MAT_REG_CTRL]      = vslam_pl::MAT_STAT_DONE;
+        pl_peer_->regs[vslam_pl::MAT_REG_N_MATCHES] = 1u;
+    }
+
     std::string          name_;
     std::vector<WriteOp>* log_;
     HeapDmaBuf*          dma_buf_;
@@ -331,6 +455,15 @@ int findWriteIdx(const std::vector<WriteOp>& log, const std::string& who, uint32
     for (size_t i = 0; i < log.size(); ++i) {
         if (log[i].who == who && log[i].off == off) {
             if (val_out) *val_out = log[i].val;
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
+int findWriteValIdx(const std::vector<WriteOp>& log, const std::string& who, uint32_t off, uint32_t val) {
+    for (size_t i = 0; i < log.size(); ++i) {
+        if (log[i].who == who && log[i].off == off && log[i].val == val) {
             return static_cast<int>(i);
         }
     }
@@ -431,7 +564,7 @@ void test4HardwareProtocol() {
     assert(findWriteIdx(log, "pl", vslam_pl::EXT_REG_CTRL, &v) >= 0 && v == vslam_pl::EXT_CTRL_ABORT);
     assert(findWriteIdx(log, "pl", vslam_pl::MAT_REG_CTRL, &v) >= 0 && v == vslam_pl::MAT_CTRL_ABORT);
 
-    // Verify 32-bit DDR_LOW guard rejects physAddr >= 2 GB
+    // Verify 32-bit DDR_LOW guard rejects physAddr >= 2 GB at initAndPartition() time
     auto hi_buf = std::make_unique<HeapDmaBuf>(4u * 1024u * 1024u, 0x80000000ULL);
     HeapDmaBuf* raw_hi = hi_buf.get();
     auto hi_pl = std::make_unique<FakeMmio>("pl", &log, raw_hi, nullptr, std::vector<uint8_t>{}, std::vector<uint8_t>{});
@@ -443,7 +576,6 @@ void test4HardwareProtocol() {
     try {
         vslam_ps::FpgaVslamDriver hi_drv(
             std::move(hi_pl), std::move(hi_dma0), std::move(hi_dma1), std::move(hi_buf), true, 1000u);
-        (void)hi_drv.extractFrame(img.data(), 320u, 240u);
     } catch (const std::runtime_error&) {
         threw_2gb = true;
     }
@@ -614,7 +746,6 @@ void test8AdaptiveFastController() {
     vslam_ps::ExtractStats ovf{};
     ovf.kp_ovf_mask = 0x1;
     assert(ctrl.updateAfterFrame(7000u, 1200, 1200, ovf, 20u, 8u, 20u) == 20u);
-    assert(ctrl.ovfBumps() == 0u);
 
     vslam_ps::ExtractStats clean{};
     assert(ctrl.updateAfterFrame(6500u, 1200, 1200, clean, 20u, 8u, 20u) == 20u);
@@ -626,10 +757,9 @@ void test8AdaptiveFastController() {
     // Telemetry appends adaptive state cleanly
     vslam_ps::FpgaTelemetry tel;
     tel.recordExtract(2.1, 1100, clean);
-    tel.recordAdaptiveState(ctrl.retries(), ctrl.ovfBumps(), ctrl.currentThr());
+    tel.recordAdaptiveState(ctrl.retries(), ctrl.currentThr());
     const std::string sum = tel.formatSummary();
     assert(sum.find("retries=1") != std::string::npos);
-    assert(sum.find("ovf_bumps=0") != std::string::npos);
     assert(sum.find("last_thr=20") != std::string::npos);
 
     std::cout << "[PASS] Test 8: AdaptiveFastController & telemetry verified\n";
@@ -697,6 +827,175 @@ void test9PerLevelScaledOctTree() {
               << ", L3_BR=" << l3_br << ", L0_BR=" << l0_br << ") & surplus verified\n";
 }
 
+// ---- Test 10: SW-1..SW-4 Regression (Busy Abort, DMA Poll Race, Q11.8/Clamp, TileCfg) ---
+void test10FixesAndAbortRace() {
+    // 1. Setup FakeMmio for SW-1 / SW-2 / SW-4 tests
+    vslam_ps::FramePacket fake_pkt;
+    fake_pkt.header.version      = vslam_cfg::FMT_VER;
+    fake_pkt.header.frame_id     = 5u;
+    fake_pkt.header.timestamp_ns = 123456ULL;
+    fake_pkt.header.width        = 320u;
+    fake_pkt.header.height       = 240u;
+    const std::vector<uint8_t> fake_buf_a = vslam_ps::serializeBufferA(fake_pkt);
+    const std::vector<uint8_t> fake_match(8, 0u);
+
+    std::vector<WriteOp> log;
+    auto dma_buf = std::make_unique<HeapDmaBuf>(4u * 1024u * 1024u, 0x10000000ULL);
+    HeapDmaBuf* raw_buf = dma_buf.get();
+
+    auto pl = std::make_unique<FakeMmio>("pl", &log, raw_buf, nullptr, std::vector<uint8_t>{}, std::vector<uint8_t>{});
+    FakeMmio* raw_pl = pl.get();
+    raw_pl->regs[vslam_pl::EXT_REG_IMG_DIM] = (240u << 16) | 320u;
+
+    auto dma0 = std::make_unique<FakeMmio>("dma0", &log, raw_buf, raw_pl, fake_buf_a, std::vector<uint8_t>{});
+    auto dma1 = std::make_unique<FakeMmio>("dma1", &log, raw_buf, raw_pl, std::vector<uint8_t>{}, fake_match);
+    FakeMmio* raw_dma0 = dma0.get();
+    FakeMmio* raw_dma1 = dma1.get();
+    raw_pl->dma0_peer = raw_dma0;
+    raw_pl->dma1_peer = raw_dma1;
+    raw_dma0->enforce_busy_abort = true;
+    raw_dma1->enforce_busy_abort = true;
+
+    vslam_ps::FpgaVslamDriver drv(
+        std::move(pl), std::move(dma0), std::move(dma1), std::move(dma_buf), true, 1000u);
+
+    // SW-2: Stale DMA_SR_IDLE without DMA_SR_IOC_IRQ must NOT return prematurely
+    std::vector<uint8_t> img(320u * 240u, 64u);
+    raw_dma0->stale_mm2s_polls = 3;
+    raw_dma0->stale_s2mm_polls = 3;
+    log.clear();
+    const auto pkt_poll = drv.extractFrame(img.data(), 320u, 240u, 1u, 10ULL, 20u, nullptr, 0u);
+    assert(pkt_poll.header.frame_id == 5u);
+    assert(raw_dma0->stale_mm2s_polls == 0 && raw_dma0->stale_s2mm_polls == 0);
+    // tile_cfg == 0 must not write EXT_REG_TILE_CFG when last_tile_cfg_ == 0
+    assert(findWriteIdx(log, "pl", vslam_pl::EXT_REG_TILE_CFG) < 0);
+
+    // SW-4: tile_cfg != 0 writes EXT_REG_TILE_CFG, then clearing back to 0 writes 0
+    log.clear();
+    const uint32_t tcfg = vslam_pl::packTileCfg(true, 12u, 2u, 7u);
+    assert(tcfg == 0x0001C207u);
+    (void)drv.extractFrame(img.data(), 320u, 240u, 2u, 20ULL, 20u, nullptr, tcfg);
+    uint32_t v = 0u;
+    assert(findWriteIdx(log, "pl", vslam_pl::EXT_REG_TILE_CFG, &v) >= 0 && v == 0x0001C207u);
+    log.clear();
+    (void)drv.extractFrame(img.data(), 320u, 240u, 3u, 30ULL, 20u, nullptr, 0u);
+    assert(findWriteIdx(log, "pl", vslam_pl::EXT_REG_TILE_CFG, &v) >= 0 && v == 0u);
+
+    // SW-1a: Active-busy abortAll() must arm S2MM (when idle), drain BUSY->0, and THEN reset DMAs
+    log.clear();
+    raw_pl->regs[vslam_pl::EXT_REG_CTRL] = vslam_pl::EXT_STAT_BUSY;
+    raw_pl->regs[vslam_pl::MAT_REG_CTRL] = vslam_pl::MAT_STAT_BUSY;
+    raw_pl->ext_abort_polls = 3;
+    raw_pl->mat_abort_polls = 3;
+    drv.abortAll();
+    assert(raw_pl->ext_abort_polls == 0 && raw_pl->mat_abort_polls == 0);
+    const int i_ext_arm   = findWriteIdx(log, "dma0", vslam_pl::DMA_S2MM_LENGTH);
+    const int i_ext_abort = findWriteIdx(log, "pl",   vslam_pl::EXT_REG_CTRL);
+    const int i_ext_rst   = findWriteValIdx(log, "dma0", vslam_pl::DMA_S2MM_DMACR, vslam_pl::DMA_CR_RESET);
+    assert(i_ext_arm >= 0 && i_ext_abort > i_ext_arm && i_ext_rst > i_ext_abort);
+    const int i_mat_arm   = findWriteIdx(log, "dma1", vslam_pl::DMA_S2MM_LENGTH);
+    const int i_mat_abort = findWriteIdx(log, "pl",   vslam_pl::MAT_REG_CTRL);
+    const int i_mat_rst   = findWriteValIdx(log, "dma1", vslam_pl::DMA_S2MM_DMACR, vslam_pl::DMA_CR_RESET);
+    assert(i_mat_arm >= 0 && i_mat_abort > i_mat_arm && i_mat_rst > i_mat_abort);
+
+    // SW-1b: extractFrame() error catch path drains active PL BUSY->0 before resetting dma0
+    log.clear();
+    raw_dma0->inject_mm2s_err_once = true;
+    raw_pl->ext_abort_polls = 2;
+    bool threw_mm2s_err = false;
+    try {
+        (void)drv.extractFrame(img.data(), 320u, 240u, 4u, 40ULL, 20u);
+    } catch (const std::runtime_error&) {
+        threw_mm2s_err = true;
+    }
+    assert(threw_mm2s_err);
+    assert(raw_pl->ext_abort_polls == 0);
+
+    // SW-1c: S2MM error halts DMA; recovery must reset DMA, arm scratch S2MM, abort PL, drain BUSY->0, then reset DMA
+    log.clear();
+    raw_dma0->inject_s2mm_err_once = true;
+    raw_pl->ext_abort_polls = 2;
+    bool threw_s2mm_err = false;
+    try {
+        (void)drv.extractFrame(img.data(), 320u, 240u, 5u, 50ULL, 20u);
+    } catch (const std::runtime_error&) {
+        threw_s2mm_err = true;
+    }
+    assert(threw_s2mm_err);
+    assert(raw_pl->ext_abort_polls == 0);
+
+    // SW-3a: packSignedQ11_8 + angleU16FromDeg NaN / Inf / overflow checks + exact boundary values
+    assert(vslam_ps::angleU16FromDeg(std::numeric_limits<float>::quiet_NaN()) == 0u);
+    assert(vslam_ps::angleU16FromDeg(std::numeric_limits<float>::infinity()) == 0u);
+    auto expectQ11_8Throw = [](float val) {
+        bool threw = false;
+        try {
+            (void)vslam_ps::packSignedQ11_8(val);
+        } catch (const std::out_of_range&) {
+            threw = true;
+        }
+        assert(threw);
+    };
+    expectQ11_8Throw(std::numeric_limits<float>::quiet_NaN());
+    expectQ11_8Throw(std::numeric_limits<float>::infinity());
+    expectQ11_8Throw(-std::numeric_limits<float>::infinity());
+    expectQ11_8Throw(2048.0f);
+    expectQ11_8Throw(-2048.5f);
+    assert(vslam_ps::packSignedQ11_8(-2048.0f) == 0x80000u);
+    assert(vslam_ps::packSignedQ11_8(2047.99609375f) == 0x7FFFFu);
+
+    // SW-3b: packMatcherJob skips non-finite/overflowing train & query coords without throwing,
+    // and clamps border query window cells when require_in_grid == false.
+    std::vector<vslam_ps::MatcherFeature> tr(3);
+    tr[0].x = std::numeric_limits<float>::quiet_NaN();
+    tr[0].y = 100.0f;
+    tr[1].x = 3000.0f;
+    tr[1].y = 100.0f;
+    tr[2].x = 680.0f;
+    tr[2].y = 470.0f;
+    tr[2].valid = true;
+
+    std::vector<vslam_ps::MatcherFeature> q(2);
+    q[0].x = std::numeric_limits<float>::quiet_NaN();
+    q[0].y = 100.0f;
+    q[0].valid = true;
+    q[1].x = 750.0f;  // outside [0, 640), but within win_r=100 of train[2].x=680
+    q[1].y = 470.0f;
+    q[1].valid = true;
+
+    vslam_ps::MatcherGridConfig gcfg;
+    gcfg.img_w = 640u;
+    gcfg.img_h = 480u;
+    gcfg.use_grid_ranges = true;
+    gcfg.require_in_grid = false;
+
+    const auto job = vslam_ps::packMatcherJob(tr, q, gcfg, 0.9f, 100.0f, 50u, true, true, true, true);
+    assert(job.n_train == 1u && job.sorted_train_indices[0] == 2);
+    assert(job.n_query == 2u);
+    const size_t qb = vslam_cfg::MATCH_LIM_LEN + 5u;
+    const uint64_t q0_m1 = job.stream_u64[qb + 5u];
+    const uint64_t q1_m1 = job.stream_u64[qb + 6u + 5u];
+    assert((q0_m1 >> 63) == 0ULL);  // NaN query marked invalid safely
+    assert((q1_m1 >> 63) == 1ULL);  // Border query remains valid
+    const uint32_t q1_lo = static_cast<uint32_t>((q1_m1 >> 16) & 0xFFFFu);
+    const uint32_t q1_hi = static_cast<uint32_t>((q1_m1 >> 32) & 0xFFFFu);
+    assert(q1_lo == 0u && q1_hi == 1u);
+
+    // SW-4: VSLAM_TILE_GATE env parsing
+    unsetenv("VSLAM_TILE_GATE");
+    unsetenv("VSLAM_TILE_THR_LO");
+    unsetenv("VSLAM_TILE_MAX_LO");
+    unsetenv("VSLAM_TILE_MAX_HI");
+    const auto tf_off = vslam_ps::FpgaRuntimeFlags::fromEnv();
+    assert(!tf_off.tile_gate && tf_off.tile_cfg == 0u);
+    setenv("VSLAM_TILE_GATE", "1", 1);
+    const auto tf_on = vslam_ps::FpgaRuntimeFlags::fromEnv();
+    assert(tf_on.tile_gate && tf_on.tile_cfg == 0x0001C207u);
+    unsetenv("VSLAM_TILE_GATE");
+
+    std::cout << "[PASS] Test 10: SW-1..SW-4 fixes (busy abort, DMA IOC poll, Q11.8/border clamp, tile_cfg) verified\n";
+}
+
 }  // namespace
 
 int main() {
@@ -710,6 +1009,7 @@ int main() {
         test7OrbSlam3BridgeInvariants();
         test8AdaptiveFastController();
         test9PerLevelScaledOctTree();
+        test10FixesAndAbortRace();
     } catch (const std::exception& e) {
         std::cerr << "EXCEPTION: " << e.what() << "\nCPP_DRIVER_TEST: FAIL\n";
         return 1;

@@ -74,7 +74,7 @@ def main() -> int:
     assert len(kps_g) >= 50, f"Too few interior keypoints: {len(kps_g)}"
 
     ori_mod = OrientationModule(
-        n_sectors=int(CFG.N_SECT), rounding="paper", tan_frac_bits=int(CFG.ORIENT_TAN_FRAC)
+        n_sectors=int(CFG.N_SECT), tan_frac_bits=int(CFG.ORIENT_TAN_FRAC)
     )
     ori_res = ori_mod.process_image(g, keypoints=kps_g)
     pattern = make_pattern(seed=int(CFG.PATTERN_SEED))

@@ -51,11 +51,12 @@ inline int fpgaExtractToOrbSlam3(
     std::vector<cv::KeyPoint>& out_kps,
     cv::Mat& out_descs,
     uint8_t fast_thr = vslam_cfg::FAST_THR,
-    bool allow_resize = true,
+    bool allow_resize = false,
     ExtractStats* stats_out = nullptr,
     AdaptiveFastController* adaptive = nullptr,
     uint8_t min_fast_thr = 8u,
-    uint8_t max_fast_thr = 35u)
+    uint8_t max_fast_thr = 35u,
+    uint32_t tile_cfg = 0u)
 {
     cv::Mat gray;
     if (image.channels() == 1) {
@@ -68,14 +69,18 @@ inline int fpgaExtractToOrbSlam3(
         throw std::invalid_argument("fpgaExtractToOrbSlam3: unsupported channel count");
     }
 
+    const int src_w = gray.cols;
+    const int src_h = gray.rows;
     const int pl_w = drv.imgWidth();
     const int pl_h = drv.imgHeight();
-    if (gray.cols != pl_w || gray.rows != pl_h) {
+    if (src_w != pl_w || src_h != pl_h) {
         if (!allow_resize) {
             throw std::invalid_argument("fpgaExtractToOrbSlam3: image dimensions do not match PL IMG_DIM");
         }
         cv::resize(gray, gray, cv::Size(pl_w, pl_h), 0.0, 0.0, cv::INTER_AREA);
     }
+    const float sx = static_cast<float>(src_w) / static_cast<float>(pl_w);
+    const float sy = static_cast<float>(src_h) / static_cast<float>(pl_h);
     if (!gray.isContinuous()) {
         gray = gray.clone();
     }
@@ -97,7 +102,8 @@ inline int fpgaExtractToOrbSlam3(
         frame_id,
         timestamp_ns,
         thr1,
-        &final_st);
+        &final_st,
+        tile_cfg);
 
     std::vector<KeypointRecord> kept = distributeOctTree(
         pkt.keypoints,
@@ -117,7 +123,8 @@ inline int fpgaExtractToOrbSlam3(
             frame_id,
             timestamp_ns,
             eff_min,
-            &retry_st);
+            &retry_st,
+            tile_cfg);
         std::vector<KeypointRecord> kept2 = distributeOctTree(
             pkt2.keypoints,
             pkt2.header.width,
@@ -159,9 +166,9 @@ inline int fpgaExtractToOrbSlam3(
         const KeypointRecord& r = kept[i];
         const float scale = static_cast<float>(std::pow(vslam_cfg::PYR_SCALE_FACTOR, static_cast<double>(r.level)));
         cv::KeyPoint kp;
-        kp.pt.x     = r.x * scale;
-        kp.pt.y     = r.y * scale;
-        kp.size     = 31.0f * scale;
+        kp.pt.x     = r.x * scale * sx;
+        kp.pt.y     = r.y * scale * sy;
+        kp.size     = 31.0f * scale * (0.5f * (sx + sy));
         kp.angle    = angleDegFromU16(r.angle_u16);
         kp.response = static_cast<float>(r.score);
         kp.octave   = static_cast<int>(r.level);
@@ -202,39 +209,66 @@ inline int fpgaMatchSearchForInit(
     int grid_rows = 48,
     MatchStats* stats_out = nullptr)
 {
-    const size_t n1 = f1_kps_un.size();
+    const size_t n1_total = f1_kps_un.size();
+    const size_t n1 = std::min(n1_total, vb_prev_matched.size());
     const size_t n2 = f2_kps_un.size();
-    vn_matches12.assign(n1, -1);
-    if (n1 == 0 || n2 == 0) {
+    vn_matches12.assign(n1_total, -1);
+    if (n1 == 0 || n2 == 0 ||
+        f1_descs.empty() || f2_descs.empty() ||
+        f1_descs.cols < 32 || f2_descs.cols < 32 ||
+        static_cast<size_t>(f1_descs.rows) < n1 ||
+        static_cast<size_t>(f2_descs.rows) < n2) {
         return 0;
     }
 
-    std::vector<MatcherFeature> train_feats(n2);
+    std::vector<MatcherFeature> train_feats;
+    std::vector<size_t> train_orig_idx;
+    train_feats.reserve(n2);
+    train_orig_idx.reserve(n2);
     for (size_t j = 0; j < n2; ++j) {
+        if (f2_kps_un[j].octave != 0) {
+            continue;
+        }
         MatcherFeature f;
         f.x         = f2_kps_un[j].pt.x;
         f.y         = f2_kps_un[j].pt.y;
         f.angle_u16 = angleU16FromDeg(f2_kps_un[j].angle);
-        f.level     = static_cast<uint8_t>(std::max(0, f2_kps_un[j].octave));
+        f.level     = 0u;
         f.valid     = true;
         if (j < f2_cells.size()) {
             f.cell_x = f2_cells[j].first;
             f.cell_y = f2_cells[j].second;
         }
         std::memcpy(f.desc.data(), f2_descs.ptr<uint8_t>(static_cast<int>(j)), 32);
-        train_feats[j] = f;
+        train_feats.push_back(f);
+        train_orig_idx.push_back(j);
     }
 
-    std::vector<MatcherFeature> query_feats(n1);
+    std::vector<MatcherFeature> query_feats;
+    std::vector<size_t> query_orig_idx;
+    query_feats.reserve(n1);
+    query_orig_idx.reserve(n1);
     for (size_t i = 0; i < n1; ++i) {
+        if (f1_kps_un[i].octave != 0) {  // SearchForInitialization searches level 0
+            continue;
+        }
         MatcherFeature q;
         q.x         = vb_prev_matched[i].x;
         q.y         = vb_prev_matched[i].y;
         q.angle_u16 = angleU16FromDeg(f1_kps_un[i].angle);
-        q.level     = 0;
-        q.valid     = (f1_kps_un[i].octave == 0);  // SearchForInitialization searches level 0
+        q.level     = 0u;
+        q.valid     = true;
         std::memcpy(q.desc.data(), f1_descs.ptr<uint8_t>(static_cast<int>(i)), 32);
-        query_feats[i] = q;
+        query_feats.push_back(q);
+        query_orig_idx.push_back(i);
+    }
+
+    if (train_feats.empty() || query_feats.empty()) {
+        return 0;
+    }
+    if (train_feats.size() > static_cast<size_t>(vslam_cfg::MATCH_MAX_TRAIN) ||
+        query_feats.size() > static_cast<size_t>(vslam_cfg::MATCH_MAX_QUERY)) {
+        return -1;
     }
 
     MatcherGridConfig gcfg;
@@ -263,10 +297,12 @@ inline int fpgaMatchSearchForInit(
 
     const std::vector<MatchResult> res = drv.matchJob(job, true, stats_out);
     int n_matches = 0;
-    for (size_t i = 0; i < n1; ++i) {
-        if (res[i].train_idx >= 0) {
-            vn_matches12[i] = res[i].train_idx;
-            vb_prev_matched[i] = f2_kps_un[static_cast<size_t>(res[i].train_idx)].pt;
+    for (size_t qi = 0; qi < query_feats.size(); ++qi) {
+        if (res[qi].train_idx >= 0) {
+            const size_t t_orig = train_orig_idx[static_cast<size_t>(res[qi].train_idx)];
+            const size_t q_orig = query_orig_idx[qi];
+            vn_matches12[q_orig] = static_cast<int>(t_orig);
+            vb_prev_matched[q_orig] = f2_kps_un[t_orig].pt;
             ++n_matches;
         }
     }
