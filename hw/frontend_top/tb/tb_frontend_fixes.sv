@@ -172,6 +172,24 @@ module tb_frontend_fixes;
     // ========================================================================
     // DUT E: orb_match_top for Check 7 (SW abort, busy config guard, clamp)
     // ========================================================================
+    logic        tg_rst = 1'b1, tg_tile_en = 1'b1, tg_in_v = 1'b0, tg_in_is_hi = 1'b0;
+    logic [3:0]  tg_max_hi = 4'd0, tg_max_lo = 4'd2;
+    logic [35:0] tg_in_kp = 36'd0, tg_out_kp;
+    logic        tg_out_v;
+
+    orb_tile_gate #(.IMG_W(64), .IMG_H(64), .BORDER(0), .HI_LENIENT_CAP(32)) dut_tg (
+        .clk       (clk),
+        .rst       (tg_rst),
+        .tile_en   (tg_tile_en),
+        .max_hi    (tg_max_hi),
+        .max_lo    (tg_max_lo),
+        .in_valid  (tg_in_v),
+        .in_kp     (tg_in_kp),
+        .in_is_hi  (tg_in_is_hi),
+        .out_valid (tg_out_v),
+        .out_kp    (tg_out_kp)
+    );
+
     logic        mat_aresetn = 1'b0;
     logic [5:0]  mat_awaddr = 6'd0, mat_araddr = 6'd0;
     logic        mat_awvalid = 1'b0, mat_wvalid = 1'b0, mat_bready = 1'b0;
@@ -1168,12 +1186,96 @@ module tb_frontend_fixes;
                 c_err++;
             end
 
+            // 8e: Lenient high cap (max_hi=0 -> HI_LENIENT_CAP=32) admits all high-contrast dots
+            ip_write(6'h24, {15'd0, 1'b1, 4'd0, 4'd2, 8'd7});
+            ip_run_dot_frame(20, 240, 0, 32'd0, n_hi_on, l0_hi_on, tile_cnt[0], tile_cnt[1], tile_cnt[2], tile_cnt[3]);
+            ip_read(6'h20, err_v);
+            if (l0_hi_on !== l0_hi_off || err_v !== 32'd0) begin
+                $display("FAIL (Check 8e): lenient max_hi=0 l0=%0d exp=%0d err=%08x", l0_hi_on, l0_hi_off, err_v);
+                c_err++;
+            end
+
             if (c_err == 0) begin
-                $display("PASS (Check 8): EXT_REG_TILE_CFG=0x24 dark rescue (l0=%0d), cap (l0=%0d->%0d), mid-wr isolation",
+                $display("PASS (Check 8): EXT_REG_TILE_CFG=0x24 dark rescue (l0=%0d), cap (l0=%0d), lenient max_hi=0 (l0=%0d), mid-wr isolation",
                          l0_dark_on, l0_hi_off, l0_hi_on);
                 pass_cnt++;
             end else begin
                 $display("FAIL (Check 8): TILE_CFG errors=%0d", c_err);
+                fail_cnt++;
+            end
+            $fflush();
+        end
+
+        // ====================================================================
+        // Check 9 (POST_FIX): orb_tile_gate P1 lenient HI cap=32 & running-max LO
+        // ====================================================================
+        begin : g_chk9
+            int          hi_adm, hi_drop;
+            logic [5:0]  lo_pat;
+            int          lo_sc8 [0:5];
+            int          k;
+
+            c_err   = 0;
+            hi_adm  = 0;
+            hi_drop = 0;
+            lo_pat  = 6'd0;
+
+            tg_rst     = 1'b1;
+            tg_tile_en = 1'b1;
+            tg_max_hi  = 4'd0;   // lenient cap = 32
+            tg_max_lo  = 4'd2;   // 2 base + up to 2 running-max upgrades (2*max_lo = 4)
+            tg_in_v    = 1'b0;
+            repeat (3) @(posedge clk);
+            @(negedge clk);
+            tg_rst = 1'b0;
+
+            // 9a: Stream 36 is_hi=1 candidates in tile (tx=0, ty=0) across rows 0..31
+            for (k = 0; k < 36; k++) begin
+                tg_in_v     = 1'b1;
+                tg_in_is_hi = 1'b1;
+                tg_in_kp    = {12'(100 + k), 12'(k % 32), 12'(k % 16)};
+                @(posedge clk);
+                #1;
+                if (tg_out_v) hi_adm++; else hi_drop++;
+                @(negedge clk);
+            end
+            tg_in_v = 1'b0;
+
+            if (hi_adm !== 32 || hi_drop !== 4) begin
+                $display("FAIL (Check 9a): lenient hi_cap=32 got adm=%0d drop=%0d (exp 32/4)", hi_adm, hi_drop);
+                c_err++;
+            end
+
+            // 9b: Advance to ty=1 (y=32..63 -> new_row reset), verify running-max LO bit pattern 6'b110110
+            lo_sc8[0] = 10;  // admit #1 (under cap)
+            lo_sc8[1] = 12;  // admit #2 (hits max_lo=2, best=12)
+            lo_sc8[2] = 11;  // DROP (<= best=12)
+            lo_sc8[3] = 25;  // admit #3 (beats 12, best=25)
+            lo_sc8[4] = 40;  // admit #4 (beats 25, hits 2*max_lo=4)
+            lo_sc8[5] = 50;  // DROP (hits 2*max_lo=4)
+
+            for (k = 0; k < 6; k++) begin
+                tg_in_v     = 1'b1;
+                tg_in_is_hi = 1'b0;
+                tg_in_kp    = {lo_sc8[k][7:0], 4'd0, 12'(32 + k * 4), 12'd4};
+                @(posedge clk);
+                #1;
+                lo_pat[5 - k] = tg_out_v;
+                @(negedge clk);
+            end
+            tg_in_v = 1'b0;
+
+            if (lo_pat !== 6'b110110) begin
+                $display("FAIL (Check 9b): running-max LO pat=%b (exp 110110)", lo_pat);
+                c_err++;
+            end
+
+            if (c_err == 0) begin
+                $display("PASS (Check 9): orb_tile_gate P1 lenient hi_cap=32 (%0d/%0d) & running-max LO pat=%b",
+                         hi_adm, hi_adm + hi_drop, lo_pat);
+                pass_cnt++;
+            end else begin
+                $display("FAIL (Check 9): orb_tile_gate P1 errors=%0d", c_err);
                 fail_cnt++;
             end
             $fflush();

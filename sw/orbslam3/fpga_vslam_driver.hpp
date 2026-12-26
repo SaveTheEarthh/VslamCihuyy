@@ -224,6 +224,12 @@ std::vector<KeypointRecord> distributeOctTree(
     uint16_t height,
     size_t max_features);
 
+void applySparseHarrisRescore(
+    const uint8_t* gray,
+    uint16_t width,
+    uint16_t height,
+    std::vector<KeypointRecord>& keypoints);
+
 std::array<uint16_t, vslam_cfg::MATCH_LIM_LEN> buildRatioTable(float ratio);
 
 bool tryPackSignedQ11_8(float val, uint32_t& out);

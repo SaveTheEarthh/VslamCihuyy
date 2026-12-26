@@ -981,19 +981,59 @@ void test10FixesAndAbortRace() {
     const uint32_t q1_hi = static_cast<uint32_t>((q1_m1 >> 32) & 0xFFFFu);
     assert(q1_lo == 0u && q1_hi == 1u);
 
-    // SW-4: VSLAM_TILE_GATE env parsing
+    // SW-4: VSLAM_TILE_GATE / VSLAM_TILE_MAX_HI / VSLAM_HARRIS_RESCORE env parsing
     unsetenv("VSLAM_TILE_GATE");
     unsetenv("VSLAM_TILE_THR_LO");
     unsetenv("VSLAM_TILE_MAX_LO");
     unsetenv("VSLAM_TILE_MAX_HI");
+    unsetenv("VSLAM_HARRIS_RESCORE");
     const auto tf_off = vslam_ps::FpgaRuntimeFlags::fromEnv();
-    assert(!tf_off.tile_gate && tf_off.tile_cfg == 0u);
+    assert(!tf_off.tile_gate && tf_off.tile_cfg == 0u && !tf_off.harris_rescore);
     setenv("VSLAM_TILE_GATE", "1", 1);
     const auto tf_on = vslam_ps::FpgaRuntimeFlags::fromEnv();
-    assert(tf_on.tile_gate && tf_on.tile_cfg == 0x0001C207u);
+    assert(tf_on.tile_gate && tf_on.tile_max_hi == 0u && tf_on.tile_cfg == 0x00010207u && tf_on.harris_rescore);
+    setenv("VSLAM_TILE_MAX_HI", "12", 1);
+    setenv("VSLAM_HARRIS_RESCORE", "0", 1);
+    const auto tf_ovr = vslam_ps::FpgaRuntimeFlags::fromEnv();
+    assert(tf_ovr.tile_gate && tf_ovr.tile_max_hi == 12u && tf_ovr.tile_cfg == 0x0001C207u && !tf_ovr.harris_rescore);
     unsetenv("VSLAM_TILE_GATE");
+    unsetenv("VSLAM_TILE_MAX_HI");
+    unsetenv("VSLAM_HARRIS_RESCORE");
 
     std::cout << "[PASS] Test 10: SW-1..SW-4 fixes (busy abort, DMA IOC poll, Q11.8/border clamp, tile_cfg) verified\n";
+}
+
+// ---- Test 11: P2 Sparse PS Harris Re-Scoring (1D edge vs 2D corner) --------
+void test11SparseHarrisRescore() {
+    constexpr uint16_t W = 64u, H = 64u;
+    std::vector<uint8_t> gray(static_cast<size_t>(W) * static_cast<size_t>(H), 0u);
+    // Sharp vertical 1D edge at x = 16 (full height)
+    for (uint16_t y = 0; y < H; ++y) {
+        for (uint16_t x = 16; x < 28; ++x) {
+            gray[static_cast<size_t>(y) * W + x] = 255u;
+        }
+    }
+    // Moderate-contrast 2D L-corner at (44, 32)
+    for (uint16_t y = 32; y < 52; ++y) {
+        for (uint16_t x = 44; x < 60; ++x) {
+            gray[static_cast<size_t>(y) * W + x] = 160u;
+        }
+    }
+
+    std::vector<vslam_ps::KeypointRecord> kps(2);
+    kps[0].x = 16.0f; kps[0].y = 32.0f; kps[0].level = 0u; kps[0].score = 2500u; // huge FAST-SAD 1D edge
+    kps[1].x = 44.0f; kps[1].y = 32.0f; kps[1].level = 0u; kps[1].score = 900u;  // moderate 2D corner
+
+    vslam_ps::applySparseHarrisRescore(gray.data(), W, H, kps);
+    assert(kps[0].score == 0u);
+    assert(kps[1].score > 15000u);
+
+    // Budget=1 octree must pick the 2D corner over the 1D edge
+    const auto kept = vslam_ps::distributeOctTree(kps, W, H, 1u);
+    assert(kept.size() == 1u && kept[0].x == 44.0f && kept[0].y == 32.0f);
+
+    std::cout << "[PASS] Test 11: Sparse PS Harris re-scoring rejects 1D edge (0) & keeps 2D corner ("
+              << kps[1].score << ")\n";
 }
 
 }  // namespace
@@ -1010,6 +1050,7 @@ int main() {
         test8AdaptiveFastController();
         test9PerLevelScaledOctTree();
         test10FixesAndAbortRace();
+        test11SparseHarrisRescore();
     } catch (const std::exception& e) {
         std::cerr << "EXCEPTION: " << e.what() << "\nCPP_DRIVER_TEST: FAIL\n";
         return 1;

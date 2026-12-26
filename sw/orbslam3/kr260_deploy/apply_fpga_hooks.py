@@ -144,7 +144,8 @@ def _patch_orb_extractor(ext_path: Path, check_only: bool) -> Tuple[str, str]:
                 af_ptr,
                 eff_min_thr,
                 rt_flags.adaptive_max_thr,
-                rt_flags.tile_cfg);
+                rt_flags.tile_cfg,
+                rt_flags.harris_rescore);
             if (fpga_descs.empty()) {{
                 _descriptors.release();
             }} else {{

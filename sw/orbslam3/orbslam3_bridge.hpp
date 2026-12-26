@@ -56,7 +56,8 @@ inline int fpgaExtractToOrbSlam3(
     AdaptiveFastController* adaptive = nullptr,
     uint8_t min_fast_thr = 8u,
     uint8_t max_fast_thr = 35u,
-    uint32_t tile_cfg = 0u)
+    uint32_t tile_cfg = 0u,
+    bool harris_rescore = false)
 {
     cv::Mat gray;
     if (image.channels() == 1) {
@@ -95,7 +96,7 @@ inline int fpgaExtractToOrbSlam3(
         thr1 = adaptive->selectThr(fast_thr, eff_min, eff_max);
     }
 
-    const FramePacket pkt = drv.extractFrame(
+    FramePacket pkt = drv.extractFrame(
         gray.data,
         static_cast<uint16_t>(pl_w),
         static_cast<uint16_t>(pl_h),
@@ -104,6 +105,9 @@ inline int fpgaExtractToOrbSlam3(
         thr1,
         &final_st,
         tile_cfg);
+    if (harris_rescore) {
+        applySparseHarrisRescore(gray.data, pkt.header.width, pkt.header.height, pkt.keypoints);
+    }
 
     std::vector<KeypointRecord> kept = distributeOctTree(
         pkt.keypoints,
@@ -116,7 +120,7 @@ inline int fpgaExtractToOrbSlam3(
         adaptive->shouldRetryLow(static_cast<int>(kept.size()), max_features, thr1, eff_min)) {
         adaptive->recordRetry();
         ExtractStats retry_st{};
-        const FramePacket pkt2 = drv.extractFrame(
+        FramePacket pkt2 = drv.extractFrame(
             gray.data,
             static_cast<uint16_t>(pl_w),
             static_cast<uint16_t>(pl_h),
@@ -125,6 +129,9 @@ inline int fpgaExtractToOrbSlam3(
             eff_min,
             &retry_st,
             tile_cfg);
+        if (harris_rescore) {
+            applySparseHarrisRescore(gray.data, pkt2.header.width, pkt2.header.height, pkt2.keypoints);
+        }
         std::vector<KeypointRecord> kept2 = distributeOctTree(
             pkt2.keypoints,
             pkt2.header.width,

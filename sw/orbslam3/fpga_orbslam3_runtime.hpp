@@ -12,7 +12,8 @@
 //   VSLAM_TILE_GATE=0|1         (32x32 dual-threshold tile gate; default 0 = bypass)
 //   VSLAM_TILE_THR_LO=7         (secondary low FAST threshold for dark tiles, [1..255])
 //   VSLAM_TILE_MAX_LO=2         (max low-threshold keypoints per 32x32 tile, [0..15])
-//   VSLAM_TILE_MAX_HI=12        (max primary keypoints per 32x32 tile, [0..15])
+//   VSLAM_TILE_MAX_HI=0         (max primary keypoints per 32x32 tile, 0=lenient 32/tile, [1..15]=explicit cap)
+//   VSLAM_HARRIS_RESCORE=0|1    (sparse 5x5 Harris cornerness re-score before octree; defaults to VSLAM_TILE_GATE)
 //   VSLAM_FPGA_STATS=0|1        (print telemetry summary on exit)
 // ============================================================================
 #pragma once
@@ -76,7 +77,8 @@ struct FpgaRuntimeFlags {
     bool     tile_gate        = false;
     uint8_t  tile_thr_lo      = 7u;
     uint8_t  tile_max_lo      = 2u;
-    uint8_t  tile_max_hi      = 12u;
+    uint8_t  tile_max_hi      = 0u;
+    bool     harris_rescore   = false;
     uint32_t tile_cfg         = 0u;
 
     static FpgaRuntimeFlags fromEnv() {
@@ -95,7 +97,8 @@ struct FpgaRuntimeFlags {
         flags.tile_gate   = detail::parseEnvBool(std::getenv("VSLAM_TILE_GATE"), false);
         flags.tile_thr_lo = detail::parseEnvU8(std::getenv("VSLAM_TILE_THR_LO"), 7u, 1u, 255u);
         flags.tile_max_lo = detail::parseEnvU8(std::getenv("VSLAM_TILE_MAX_LO"), 2u, 0u, 15u);
-        flags.tile_max_hi = detail::parseEnvU8(std::getenv("VSLAM_TILE_MAX_HI"), 12u, 0u, 15u);
+        flags.tile_max_hi = detail::parseEnvU8(std::getenv("VSLAM_TILE_MAX_HI"), 0u, 0u, 15u);
+        flags.harris_rescore = detail::parseEnvBool(std::getenv("VSLAM_HARRIS_RESCORE"), flags.tile_gate);
         flags.tile_cfg    = vslam_pl::packTileCfg(
             flags.tile_gate, flags.tile_max_hi, flags.tile_max_lo, flags.tile_thr_lo);
         return flags;

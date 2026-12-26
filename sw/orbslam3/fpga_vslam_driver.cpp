@@ -690,6 +690,53 @@ std::vector<KeypointRecord> distributeOctTree(
     return out;
 }
 
+void applySparseHarrisRescore(
+    const uint8_t* gray,
+    uint16_t width,
+    uint16_t height,
+    std::vector<KeypointRecord>& keypoints)
+{
+    if (gray == nullptr || width < 7u || height < 7u || keypoints.empty()) {
+        return;
+    }
+    const int W = static_cast<int>(width);
+    const int H = static_cast<int>(height);
+    auto pxAt = [&](int y, int x) -> int {
+        const int cy = std::max(0, std::min(H - 1, y));
+        const int cx = std::max(0, std::min(W - 1, x));
+        return static_cast<int>(gray[static_cast<size_t>(cy) * static_cast<size_t>(W) + static_cast<size_t>(cx)]);
+    };
+
+    for (auto& kp : keypoints) {
+        const double sc = std::pow(vslam_cfg::PYR_SCALE_FACTOR, static_cast<double>(kp.level));
+        const int cx = static_cast<int>(std::llround(static_cast<double>(kp.x) * sc));
+        const int cy = static_cast<int>(std::llround(static_cast<double>(kp.y) * sc));
+        const int s  = std::max(1, static_cast<int>(std::llround(sc)));
+
+        double sxx = 0.0, syy = 0.0, sxy = 0.0;
+        for (int ky = -2; ky <= 2; ++ky) {
+            const int py = cy + ky * s;
+            for (int kx = -2; kx <= 2; ++kx) {
+                const int px = cx + kx * s;
+                const double ix = static_cast<double>(pxAt(py, px + s) - pxAt(py, px - s));
+                const double iy = static_cast<double>(pxAt(py + s, px) - pxAt(py - s, px));
+                sxx += ix * ix;
+                syy += iy * iy;
+                sxy += ix * iy;
+            }
+        }
+        const double tr   = sxx + syy;
+        const double det  = sxx * syy - sxy * sxy;
+        const double resp = det - 0.04 * tr * tr;
+        if (resp <= 0.0) {
+            kp.score = 0u;
+        } else {
+            const long long q = std::llround(std::log1p(resp) * 2000.0);
+            kp.score = static_cast<uint16_t>(std::max<long long>(1LL, std::min<long long>(65535LL, q)));
+        }
+    }
+}
+
 // ---- Buffer-B Packing Helpers ----------------------------------------------
 
 std::array<uint16_t, vslam_cfg::MATCH_LIM_LEN> buildRatioTable(float ratio) {
