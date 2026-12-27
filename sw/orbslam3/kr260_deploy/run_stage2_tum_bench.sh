@@ -35,6 +35,7 @@ fi
 
 if [[ "${DO_BUILD}" == "1" ]]; then
     echo "[1/5] Applying reversible KR260 FPGA hooks to ${ORBSLAM3_DIR}..."
+    python3 "${SCRIPT_DIR}/apply_fpga_hooks.py" --revert --orbslam3-dir "${ORBSLAM3_DIR}" --vslam-dir "${REPO_ROOT}/sw/orbslam3"
     python3 "${SCRIPT_DIR}/apply_fpga_hooks.py" --orbslam3-dir "${ORBSLAM3_DIR}" --vslam-dir "${REPO_ROOT}/sw/orbslam3"
 
     echo "[2/5] Building ORB_SLAM3 + mono_tum_kr260 (JOBS=${JOBS})..."
@@ -61,9 +62,9 @@ echo "[3/5] Running ORB_SLAM3 CPU-only baseline (VSLAM_USE_FPGA=0)..."
     cd "${OUT_DIR}"
     rm -f KeyFrameTrajectory.txt CameraTrajectory.txt
     VSLAM_USE_FPGA=0 "${RUN_WRAP[@]}" "${MONO_BIN}" "${VOC_FILE}" "${YAML_CFG}" "${TUM_DIR}"
-    if [[ -f CameraTrajectory.txt ]]; then
+    if [[ -s CameraTrajectory.txt ]]; then
         cp -f CameraTrajectory.txt "${OUT_DIR}/orbslam3_cpu_traj.txt"
-    elif [[ -f KeyFrameTrajectory.txt ]]; then
+    elif [[ -s KeyFrameTrajectory.txt ]]; then
         cp -f KeyFrameTrajectory.txt "${OUT_DIR}/orbslam3_cpu_traj.txt"
     fi
 )
@@ -81,6 +82,7 @@ sudo bash -c "
     rm -f KeyFrameTrajectory.txt CameraTrajectory.txt
     FPGA_ENV=(VSLAM_USE_FPGA=1 VSLAM_FPGA_STATS=1 VSLAM_USE_DEVMEM=1 VSLAM_CMA_BACKEND=xrt)
     for var in VSLAM_TILE_GATE VSLAM_TILE_THR_LO VSLAM_TILE_MAX_LO VSLAM_TILE_MAX_HI \
+               VSLAM_HARRIS_RESCORE \
                VSLAM_ADAPTIVE_THR VSLAM_ADAPTIVE_MIN_THR VSLAM_ADAPTIVE_MAX_THR; do
         if [[ -n "${!var+x}" ]]; then
             FPGA_ENV+=("${var}=${!var}")
@@ -89,9 +91,9 @@ sudo bash -c "
     sudo "${FPGA_ENV[@]}" \
         LD_LIBRARY_PATH="${LOCAL_PREFIX}/lib:${LD_LIBRARY_PATH:-}" \
         "${RUN_WRAP[@]}" "${MONO_BIN}" "${VOC_FILE}" "${YAML_CFG}" "${TUM_DIR}"
-    if [[ -f CameraTrajectory.txt ]]; then
+    if [[ -s CameraTrajectory.txt ]]; then
         cp -f CameraTrajectory.txt "${OUT_DIR}/orbslam3_fpga_traj.txt"
-    elif [[ -f KeyFrameTrajectory.txt ]]; then
+    elif [[ -s KeyFrameTrajectory.txt ]]; then
         cp -f KeyFrameTrajectory.txt "${OUT_DIR}/orbslam3_fpga_traj.txt"
     fi
 )

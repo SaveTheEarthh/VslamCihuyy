@@ -52,9 +52,9 @@ echo "[2/4] ORB_SLAM3 CPU-only (VSLAM_USE_FPGA=0)..."
     cd "${OUT_DIR}"
     rm -f KeyFrameTrajectory.txt CameraTrajectory.txt
     VSLAM_USE_FPGA=0 "${RUN_WRAP[@]}" "${MONO_BIN}" "${VOC_FILE}" "${YAML_CFG}" "${TUM_DIR}" 2>&1 | tee orbslam3_cpu.log
-    if [[ -f CameraTrajectory.txt ]]; then
+    if [[ -s CameraTrajectory.txt ]]; then
         cp -f CameraTrajectory.txt orbslam3_cpu_traj.txt
-    elif [[ -f KeyFrameTrajectory.txt ]]; then
+    elif [[ -s KeyFrameTrajectory.txt ]]; then
         cp -f KeyFrameTrajectory.txt orbslam3_cpu_traj.txt
     fi
 )
@@ -73,6 +73,7 @@ fi
     rm -f KeyFrameTrajectory.txt CameraTrajectory.txt
     FPGA_ENV=(VSLAM_USE_FPGA=1 VSLAM_FPGA_STATS=1 VSLAM_USE_DEVMEM=1 VSLAM_CMA_BACKEND=xrt)
     for var in VSLAM_TILE_GATE VSLAM_TILE_THR_LO VSLAM_TILE_MAX_LO VSLAM_TILE_MAX_HI \
+               VSLAM_HARRIS_RESCORE \
                VSLAM_ADAPTIVE_THR VSLAM_ADAPTIVE_MIN_THR VSLAM_ADAPTIVE_MAX_THR; do
         if [[ -n "${!var+x}" ]]; then
             FPGA_ENV+=("${var}=${!var}")
@@ -81,9 +82,9 @@ fi
     sudo "${FPGA_ENV[@]}" \
         LD_LIBRARY_PATH="${LOCAL_PREFIX}/lib:${LD_LIBRARY_PATH:-}" \
         "${RUN_WRAP[@]}" "${MONO_BIN}" "${VOC_FILE}" "${YAML_CFG}" "${TUM_DIR}" 2>&1 | tee orbslam3_fpga.log
-    if [[ -f CameraTrajectory.txt ]]; then
+    if [[ -s CameraTrajectory.txt ]]; then
         cp -f CameraTrajectory.txt orbslam3_fpga_traj.txt
-    elif [[ -f KeyFrameTrajectory.txt ]]; then
+    elif [[ -s KeyFrameTrajectory.txt ]]; then
         cp -f KeyFrameTrajectory.txt orbslam3_fpga_traj.txt
     fi
 )
