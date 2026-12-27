@@ -1,0 +1,19 @@
+{
+  "alignment": "Sim(3)",
+  "matched_poses": 213,
+  "duration_s": 109.75,
+  "gt_path_m": 73.83637476924531,
+  "scale": 2.1466980186419273,
+  "ate_rmse_m": 0.0799102582136177,
+  "ate_pct_of_path": 0.10822613984415486,
+  "ate_mean_m": 0.072561024592619,
+  "ate_median_m": 0.06965150487302503,
+  "ate_std_m": 0.033474573602010185,
+  "ate_min_m": 0.018648528706892174,
+  "ate_max_m": 0.16537498621080848,
+  "rpe_delta": 1,
+  "rpe_trans_rmse_m": 0.5367045878701006,
+  "rpe_trans_median_m": 0.24134896615846824,
+  "rpe_rot_rmse_deg": 22.81693187681957,
+  "rpe_rot_median_deg": 9.62861816265226
+}

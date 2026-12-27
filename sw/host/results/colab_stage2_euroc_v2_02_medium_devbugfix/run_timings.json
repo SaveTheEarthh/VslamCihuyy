@@ -1,0 +1,45 @@
+{
+  "sequence": "V2_02_medium",
+  "cpu": {
+    "wall_s": 58.471,
+    "frames": 2348,
+    "kf_poses": 233,
+    "wall_fps": 40.16,
+    "median_track_ms": 17.741,
+    "median_track_fps": 56.37,
+    "mean_track_ms": 18.73,
+    "extract_calls": null,
+    "avg_ext_ms": null,
+    "hw_errs": null,
+    "match_calls": null,
+    "avg_mat_ms": null
+  },
+  "gpu_pl_legacy": {
+    "wall_s": 36.214,
+    "frames": 2348,
+    "kf_poses": 204,
+    "wall_fps": 64.84,
+    "median_track_ms": 8.359,
+    "median_track_fps": 119.63,
+    "mean_track_ms": 9.214,
+    "extract_calls": 2348,
+    "avg_ext_ms": 2.0934,
+    "hw_errs": 68,
+    "match_calls": 104,
+    "avg_mat_ms": 6.65457
+  },
+  "gpu_pl_adaptive": {
+    "wall_s": 41.34,
+    "frames": 2348,
+    "kf_poses": 214,
+    "wall_fps": 56.8,
+    "median_track_ms": 10.94,
+    "median_track_fps": 91.41,
+    "mean_track_ms": 11.352,
+    "extract_calls": 2348,
+    "avg_ext_ms": 3.10459,
+    "hw_errs": 70,
+    "match_calls": 91,
+    "avg_mat_ms": 6.00354
+  }
+}
