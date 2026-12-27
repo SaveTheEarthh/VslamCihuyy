@@ -60,6 +60,13 @@ inline bool extractXYZ(const cv::Mat& p, float& x, float& y, float& z) {
 
 bool checkFpgaLoadedIfEnabled() {
     if (!vslam_ps::isFpgaExtractEnabled() && !vslam_ps::isFpgaMatchEnabled()) return true;
+    const auto pl_cfg = vslam_pl::FpgaDriverConfig::fromEnv();
+    if (!pl_cfg.pl_lib_path.empty() || pl_cfg.pl_backend == "cuda" || pl_cfg.pl_backend == "cpu") {
+        std::cout << "[MONO_TUM_KR260] Using PL plugin backend ("
+                  << (!pl_cfg.pl_lib_path.empty() ? pl_cfg.pl_lib_path : pl_cfg.pl_backend)
+                  << ") — skipping fpga0 bitstream check.\n";
+        return true;
+    }
     std::ifstream ifs("/sys/class/fpga_manager/fpga0/state");
     std::string state;
     if (!ifs.is_open() || !std::getline(ifs, state)) {

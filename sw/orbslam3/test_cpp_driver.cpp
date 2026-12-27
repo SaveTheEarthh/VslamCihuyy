@@ -1036,6 +1036,174 @@ void test11SparseHarrisRescore() {
               << kps[1].score << ")\n";
 }
 
+// ---- Test 12: dlopen PL Plugin Mode Parity (PL-1/PL-2 Tile Gate/PL-3 Clamp) ---
+void test12PlPluginParityAndTileGate() {
+    vslam_pl::FpgaDriverConfig cfg = vslam_pl::FpgaDriverConfig::fromEnv();
+    if (cfg.pl_lib_path.empty()) {
+        cfg.pl_backend = "cpu";
+        std::ifstream f_rel("../../build/libvslam_cpu_pl.so");
+        cfg.pl_lib_path = f_rel.good() ? "../../build/libvslam_cpu_pl.so" : "build/libvslam_cpu_pl.so";
+    }
+    cfg.pl_width  = 640u;
+    cfg.pl_height = 480u;
+
+    vslam_ps::FpgaVslamDriver drv(cfg);
+    const vslam_ps::ProbeInfo info = drv.probe();
+    assert(info.width == 640u && info.height == 480u);
+
+    // Split 640x480 test image with isolated 4x4 squares (4 per 32x32 tile -> clean L0 FAST-16 peaks):
+    //   Left  half (x < 320): bg=40, 4x4 squares=210 (Δ=170 -> fires thr=20 strongly, 4 hi peaks/tile)
+    //   Right half (x >= 320): bg=100, 4x4 squares with Δ={10,13,16,19} in raster order (0 at thr=20,
+    //                          rescues at thr_lo=7 and exercises running-max lo_best extension!)
+    std::vector<uint8_t> img(640u * 480u);
+    for (int y = 0; y < 480; ++y) {
+        for (int x = 0; x < 640; ++x) {
+            const bool sq = ((x % 16) >= 6 && (x % 16) < 10 && (y % 16) >= 6 && (y % 16) < 10);
+            if (x < 320) {
+                img[static_cast<size_t>(y) * 640u + x] = sq ? 210u : 40u;
+            } else {
+                const int sub = (((y & 31) >= 16) ? 2 : 0) + (((x & 31) >= 16) ? 1 : 0);
+                const uint8_t fg = static_cast<uint8_t>(110 + 3 * sub);  // 110, 113, 116, 119 (all < 120)
+                img[static_cast<size_t>(y) * 640u + x] = sq ? fg : 100u;
+            }
+        }
+    }
+
+    auto countL0Halves = [](const vslam_ps::FramePacket& pkt, size_t& left_l0, size_t& right_l0,
+                            size_t& max_right_per_tile, size_t& max_left_per_tile) {
+        left_l0 = 0;
+        right_l0 = 0;
+        max_right_per_tile = 0;
+        max_left_per_tile = 0;
+        size_t tile_cnt[15][20] = {};
+        for (const auto& kp : pkt.keypoints) {
+            if (kp.level != 0u) continue;
+            const int ix = static_cast<int>(kp.x);
+            const int iy = static_cast<int>(kp.y);
+            const int tx = ix >> 5;
+            const int ty = iy >> 5;
+            if (tx >= 0 && tx < 20 && ty >= 0 && ty < 15) {
+                ++tile_cnt[ty][tx];
+            }
+            if (ix < 304) ++left_l0;
+            else if (ix >= 336) ++right_l0;
+        }
+        for (int ty = 1; ty < 14; ++ty) {
+            for (int tx = 1; tx <= 8; ++tx) {
+                if (tile_cnt[ty][tx] > max_left_per_tile) max_left_per_tile = tile_cnt[ty][tx];
+            }
+            for (int tx = 11; tx <= 18; ++tx) {
+                if (tile_cnt[ty][tx] > max_right_per_tile) max_right_per_tile = tile_cnt[ty][tx];
+            }
+        }
+    };
+
+    // 1. Legacy bypass (tile_cfg = 0): right low-contrast half must have 0 L0 keypoints
+    vslam_ps::ExtractStats est_off{};
+    const auto pkt_off = drv.extractFrame(
+        img.data(), 640u, 480u, 55u, 123456789ULL, vslam_cfg::FAST_THR, &est_off, 0u);
+    assert(pkt_off.header.frame_id == 55u);
+    assert(pkt_off.header.timestamp_ns == 123456789ULL);
+    assert(pkt_off.header.width == 640u && pkt_off.header.height == 480u);
+    assert(est_off.n_records == pkt_off.keypoints.size());
+    assert(!est_off.tlast_err && est_off.kp_ovf_mask == 0u && est_off.arb_ovf_mask == 0u);
+    size_t l_off = 0, r_off = 0, mr_off = 0, ml_off = 0;
+    countL0Halves(pkt_off, l_off, r_off, mr_off, ml_off);
+    assert(l_off > 100u && r_off == 0u);
+
+    // 2. Lenient adaptive tile gate (en=1, max_hi=0[32], max_lo=2, thr_lo=7 -> 0x00010207)
+    const uint32_t tcfg_lenient = vslam_pl::packTileCfg(true, 0u, 2u, 7u);
+    assert(tcfg_lenient == 0x00010207u);
+    vslam_ps::ExtractStats est_on{};
+    const auto pkt_on = drv.extractFrame(
+        img.data(), 640u, 480u, 56u, 123456790ULL, vslam_cfg::FAST_THR, &est_on, tcfg_lenient);
+    size_t l_on = 0, r_on = 0, mr_on = 0, ml_on = 0;
+    countL0Halves(pkt_on, l_on, r_on, mr_on, ml_on);
+    assert(l_on == l_off);                   // lenient cap=32 preserves all high-contrast left tiles
+    assert(r_on > 50u);                      // low-contrast right half rescued!
+    assert(mr_on >= 1u && mr_on <= 4u);      // bounded by lo_cap_ext = 2 * max_lo = 4
+
+    // 3. Explicit hard high cap (en=1, max_hi=1, max_lo=2, thr_lo=7 -> 0x00011207)
+    const uint32_t tcfg_cap1 = vslam_pl::packTileCfg(true, 1u, 2u, 7u);
+    vslam_ps::ExtractStats est_cap1{};
+    const auto pkt_cap1 = drv.extractFrame(
+        img.data(), 640u, 480u, 57u, 123456791ULL, vslam_cfg::FAST_THR, &est_cap1, tcfg_cap1);
+    size_t l_cap1 = 0, r_cap1 = 0, mr_cap1 = 0, ml_cap1 = 0;
+    countL0Halves(pkt_cap1, l_cap1, r_cap1, mr_cap1, ml_cap1);
+    assert(l_cap1 > 0u && l_cap1 < l_off);   // hard cap=1 throttles dense high-contrast tiles
+    assert(ml_cap1 <= 1u);
+    drv.abortAll();
+
+    // 4. Real EuRoC MH_01 matcher bit-exact parity through plugin
+    orb_pair p{};
+    const char* path = "../../hw/matcher/sim/data/mh01_300_1.bin";
+    if (orb_pair_load(path, &p) != 0) {
+        path = "hw/matcher/sim/data/mh01_300_1.bin";
+        assert(orb_pair_load(path, &p) == 0);
+    }
+
+    std::vector<vslam_ps::MatcherFeature> train_feats(static_cast<size_t>(p.n2));
+    for (int j = 0; j < p.n2; ++j) {
+        vslam_ps::MatcherFeature f;
+        f.x         = p.f2[j].x;
+        f.y         = p.f2[j].y;
+        f.angle_u16 = vslam_ps::angleU16FromDeg(p.f2[j].angle);
+        f.level     = static_cast<uint8_t>(p.f2[j].octave);
+        f.valid     = true;
+        f.cell_x    = p.f2[j].cell_x;
+        f.cell_y    = p.f2[j].cell_y;
+        std::memcpy(f.desc.data(), p.f2[j].desc, 32);
+        train_feats[static_cast<size_t>(j)] = f;
+    }
+    std::vector<vslam_ps::MatcherFeature> query_feats(static_cast<size_t>(p.n1));
+    for (int i = 0; i < p.n1; ++i) {
+        vslam_ps::MatcherFeature q;
+        q.x         = p.prev[2 * i];
+        q.y         = p.prev[2 * i + 1];
+        q.angle_u16 = vslam_ps::angleU16FromDeg(p.f1[i].angle);
+        q.level     = 0;
+        q.valid     = (p.f1[i].octave == 0);
+        std::memcpy(q.desc.data(), p.f1[i].desc, 32);
+        query_feats[static_cast<size_t>(i)] = q;
+    }
+    vslam_ps::MatcherGridConfig gcfg;
+    gcfg.grid_cols = p.grid_cols; gcfg.grid_rows = p.grid_rows;
+    gcfg.min_x = p.min_x; gcfg.min_y = p.min_y;
+    gcfg.grid_w_inv = p.grid_w_inv; gcfg.grid_h_inv = p.grid_h_inv;
+    gcfg.use_grid_ranges = true; gcfg.require_in_grid = true;
+
+    const vslam_ps::MatcherJob job = vslam_ps::packMatcherJob(
+        train_feats, query_feats, gcfg,
+        0.9f, static_cast<float>(p.window), ORB_TH_LOW, true, true, true, true);
+    vslam_ps::MatchStats mst{};
+    const auto mres = drv.matchJob(job, true, &mst);
+    assert(mres.size() == static_cast<size_t>(p.n1));
+    assert(static_cast<int>(mst.n_matches) == p.nm_orbslam);
+    assert(!mst.cfg_clamp);
+    for (int i = 0; i < p.n1; ++i) {
+        assert(mres[static_cast<size_t>(i)].train_idx == p.m12[i]);
+    }
+    orb_pair_free(&p);
+
+    // 5. PL-3 th_dist > 256 clamp check (th_dist=511 must clamp to 256 so DIST_NONE=511 never matches)
+    std::vector<vslam_ps::MatcherFeature> tr1(1), qr1(1);
+    tr1[0].x = 100.0f; tr1[0].y = 100.0f; tr1[0].valid = true;
+    qr1[0].x = 400.0f; qr1[0].y = 400.0f; qr1[0].valid = true;  // far outside win_r=5 -> best=511
+    vslam_ps::MatcherGridConfig g1;
+    g1.use_grid_ranges = false;
+    const auto job_clamp = vslam_ps::packMatcherJob(tr1, qr1, g1, 0.9f, 5.0f, 511u, true, false, true, true);
+    vslam_ps::MatchStats mst_clamp{};
+    const auto mres_clamp = drv.matchJob(job_clamp, true, &mst_clamp);
+    assert(mst_clamp.cfg_clamp);
+    assert(mst_clamp.n_matches == 0u && mres_clamp.size() == 1u && mres_clamp[0].train_idx == -1);
+
+    std::cout << "[PASS] Test 12: dlopen PL plugin (" << cfg.pl_lib_path
+              << ") tile_gate(off_R=" << r_off << ", on_R=" << r_on
+              << ", cap1_L=" << l_cap1 << "/" << l_off
+              << "), EuRoC MH_01 match=" << mst.n_matches << "/" << mst.n_matches
+              << ", th_dist clamp verified\n";
+}
+
 }  // namespace
 
 int main() {
@@ -1051,6 +1219,7 @@ int main() {
         test9PerLevelScaledOctTree();
         test10FixesAndAbortRace();
         test11SparseHarrisRescore();
+        test12PlPluginParityAndTileGate();
     } catch (const std::exception& e) {
         std::cerr << "EXCEPTION: " << e.what() << "\nCPP_DRIVER_TEST: FAIL\n";
         return 1;

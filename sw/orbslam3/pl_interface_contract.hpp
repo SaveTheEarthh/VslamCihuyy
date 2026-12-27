@@ -105,6 +105,10 @@ struct FpgaDriverConfig {
     uint64_t    dma1_phys_addr  = DEFAULT_DMA1_BASE;
     bool        addr_32bit_only = true;
     uint32_t    timeout_ms      = 2000u;
+    std::string pl_backend      = "fpga";  // "fpga" | "cuda" | "cpu"
+    std::string pl_lib_path     = "";      // explicit path to libvslam_cuda_pl.so / libvslam_cpu_pl.so
+    uint16_t    pl_width        = static_cast<uint16_t>(vslam_cfg::IMG_W);
+    uint16_t    pl_height       = static_cast<uint16_t>(vslam_cfg::IMG_H);
 
     static FpgaDriverConfig fromEnv() {
         FpgaDriverConfig cfg;
@@ -131,6 +135,16 @@ struct FpgaDriverConfig {
         if (const char* v = std::getenv("VSLAM_DMA0_PHYS")) { if (*v) cfg.dma0_phys_addr = std::stoull(v, nullptr, 0); }
         if (const char* v = std::getenv("VSLAM_DMA1_PHYS")) { if (*v) cfg.dma1_phys_addr = std::stoull(v, nullptr, 0); }
         if (const char* v = std::getenv("VSLAM_DMA_32BIT")) { if (*v) cfg.addr_32bit_only = parseBool(v); }
+        if (const char* v = std::getenv("VSLAM_PL_BACKEND")) {
+            if (*v) {
+                std::string s(v);
+                for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                cfg.pl_backend = s;
+            }
+        }
+        if (const char* v = std::getenv("VSLAM_PL_LIB")) { if (*v) cfg.pl_lib_path = v; }
+        if (const char* v = std::getenv("VSLAM_PL_W"))   { if (*v) cfg.pl_width  = static_cast<uint16_t>(std::stoul(v, nullptr, 0)); }
+        if (const char* v = std::getenv("VSLAM_PL_H"))   { if (*v) cfg.pl_height = static_cast<uint16_t>(std::stoul(v, nullptr, 0)); }
         return cfg;
     }
 };

@@ -3,6 +3,7 @@
 // C++17 KR260 UIO/u-dma-buf driver + Buffer-A/B codecs + OctTree culling.
 // ============================================================================
 #include "fpga_vslam_driver.hpp"
+#include "pl_plugin_abi.h"
 
 #include <algorithm>
 #include <atomic>
@@ -969,22 +970,116 @@ MatcherJob packMatcherJob(
 
 // ---- FpgaVslamDriver Implementation ----------------------------------------
 
+struct FpgaVslamDriver::PlPluginState {
+    using FnName    = const char* (*)(void);
+    using FnCreate  = VslamPlHandle* (*)(uint16_t, uint16_t);
+    using FnDestroy = void (*)(VslamPlHandle*);
+    using FnExtract = int (*)(VslamPlHandle*, const uint8_t*, uint16_t, uint16_t, uint32_t, uint64_t, uint8_t,
+                              uint32_t, uint8_t*, uint32_t, uint32_t*, uint32_t*, uint32_t*);
+    using FnMatch   = int (*)(VslamPlHandle*, const uint64_t*, uint32_t, uint32_t, uint32_t, uint32_t,
+                              int, int, uint32_t*, uint32_t*);
+
+    void*                 dl_handle  = nullptr;
+    VslamPlHandle*        handle     = nullptr;
+    FnName                fn_name    = nullptr;
+    FnCreate              fn_create  = nullptr;
+    FnDestroy             fn_destroy = nullptr;
+    FnExtract             fn_extract = nullptr;
+    FnMatch               fn_match   = nullptr;
+    std::vector<uint8_t>  buf_a_scratch;
+    std::vector<uint32_t> match_out_scratch;
+
+    static std::unique_ptr<PlPluginState> load(const vslam_pl::FpgaDriverConfig& cfg);
+
+    ~PlPluginState() {
+        if (handle && fn_destroy) {
+            fn_destroy(handle);
+            handle = nullptr;
+        }
+        if (dl_handle) {
+            dlclose(dl_handle);
+            dl_handle = nullptr;
+        }
+    }
+};
+
+std::unique_ptr<FpgaVslamDriver::PlPluginState> FpgaVslamDriver::PlPluginState::load(const vslam_pl::FpgaDriverConfig& cfg) {
+    std::vector<std::string> candidates;
+    if (!cfg.pl_lib_path.empty()) {
+        candidates.push_back(cfg.pl_lib_path);
+    } else if (cfg.pl_backend == "cuda") {
+        candidates = {
+            "libvslam_cuda_pl.so",
+            "build/libvslam_cuda_pl.so",
+            "../../build/libvslam_cuda_pl.so",
+            "/content/VslamCihuyy/build/libvslam_cuda_pl.so",
+        };
+    } else if (cfg.pl_backend == "cpu") {
+        candidates = {
+            "libvslam_cpu_pl.so",
+            "build/libvslam_cpu_pl.so",
+            "../../build/libvslam_cpu_pl.so",
+            "/content/VslamCihuyy/build/libvslam_cpu_pl.so",
+        };
+    }
+
+    auto st = std::make_unique<FpgaVslamDriver::PlPluginState>();
+    std::string last_err;
+    for (const auto& p : candidates) {
+        void* dl = dlopen(p.c_str(), RTLD_NOW | RTLD_LOCAL);
+        if (dl) {
+            st->dl_handle = dl;
+            break;
+        }
+        if (const char* e = dlerror()) last_err = e;
+    }
+    if (!st->dl_handle) {
+        throw std::runtime_error("Failed to load PL plugin (" + cfg.pl_backend + "): " + last_err);
+    }
+
+    st->fn_name    = reinterpret_cast<FpgaVslamDriver::PlPluginState::FnName>(dlsym(st->dl_handle, "vslam_pl_name"));
+    st->fn_create  = reinterpret_cast<FpgaVslamDriver::PlPluginState::FnCreate>(dlsym(st->dl_handle, "vslam_pl_create"));
+    st->fn_destroy = reinterpret_cast<FpgaVslamDriver::PlPluginState::FnDestroy>(dlsym(st->dl_handle, "vslam_pl_destroy"));
+    st->fn_extract = reinterpret_cast<FpgaVslamDriver::PlPluginState::FnExtract>(dlsym(st->dl_handle, "vslam_pl_extract"));
+    st->fn_match   = reinterpret_cast<FpgaVslamDriver::PlPluginState::FnMatch>(dlsym(st->dl_handle, "vslam_pl_match"));
+    if (!st->fn_create || !st->fn_destroy || !st->fn_extract || !st->fn_match) {
+        throw std::runtime_error("PL plugin missing required pl_plugin_abi symbols");
+    }
+
+    st->handle = st->fn_create(cfg.pl_width, cfg.pl_height);
+    if (!st->handle) {
+        throw std::runtime_error("vslam_pl_create() returned null (check CUDA GPU / dimensions)");
+    }
+    st->buf_a_scratch.resize(vslam_cfg::MAX_BUF_A_BYTES);
+    st->match_out_scratch.resize(vslam_cfg::MATCH_MAX_QUERY);
+    return st;
+}
+
 FpgaVslamDriver::FpgaVslamDriver(const vslam_pl::FpgaDriverConfig& cfg)
-    : pl_(cfg.use_devmem
-          ? std::unique_ptr<IMmio>(std::make_unique<DevMemMmio>(cfg.pl_phys_addr, 0x1000u))
-          : std::unique_ptr<IMmio>(std::make_unique<UioMmio>(cfg.pl_uio, 0x1000u))),
-      dma0_(cfg.use_devmem
-            ? std::unique_ptr<IMmio>(std::make_unique<DevMemMmio>(cfg.dma0_phys_addr, 0x10000u))
-            : std::unique_ptr<IMmio>(std::make_unique<UioMmio>(cfg.dma0_uio, 0x10000u))),
-      dma1_(cfg.use_devmem
-            ? std::unique_ptr<IMmio>(std::make_unique<DevMemMmio>(cfg.dma1_phys_addr, 0x10000u))
-            : std::unique_ptr<IMmio>(std::make_unique<UioMmio>(cfg.dma1_uio, 0x10000u))),
-      dma_buf_(createDmaBuffer(cfg)),
-      addr_32bit_only_(cfg.addr_32bit_only),
+    : addr_32bit_only_(cfg.addr_32bit_only),
       timeout_ms_(cfg.timeout_ms)
 {
+    if (!cfg.pl_lib_path.empty() || cfg.pl_backend == "cuda" || cfg.pl_backend == "cpu") {
+        plugin_ = PlPluginState::load(cfg);
+        img_w_  = cfg.pl_width;
+        img_h_  = cfg.pl_height;
+        return;
+    }
+
+    pl_ = cfg.use_devmem
+        ? std::unique_ptr<IMmio>(std::make_unique<DevMemMmio>(cfg.pl_phys_addr, 0x1000u))
+        : std::unique_ptr<IMmio>(std::make_unique<UioMmio>(cfg.pl_uio, 0x1000u));
+    dma0_ = cfg.use_devmem
+        ? std::unique_ptr<IMmio>(std::make_unique<DevMemMmio>(cfg.dma0_phys_addr, 0x10000u))
+        : std::unique_ptr<IMmio>(std::make_unique<UioMmio>(cfg.dma0_uio, 0x10000u));
+    dma1_ = cfg.use_devmem
+        ? std::unique_ptr<IMmio>(std::make_unique<DevMemMmio>(cfg.dma1_phys_addr, 0x10000u))
+        : std::unique_ptr<IMmio>(std::make_unique<UioMmio>(cfg.dma1_uio, 0x10000u));
+    dma_buf_ = createDmaBuffer(cfg);
     initAndPartition();
 }
+
+FpgaVslamDriver::~FpgaVslamDriver() = default;
 
 FpgaVslamDriver::FpgaVslamDriver(
     std::unique_ptr<IMmio> pl,
@@ -1187,6 +1282,9 @@ uint32_t FpgaVslamDriver::waitS2mm(IMmio& dma, const char* name) {
 }
 
 ProbeInfo FpgaVslamDriver::probe() {
+    if (plugin_) {
+        return ProbeInfo{img_w_, img_h_, 0u, 0u};
+    }
     const uint32_t dim = pl_->read32(vslam_pl::EXT_REG_IMG_DIM);
     const uint16_t w = static_cast<uint16_t>(dim & 0xFFFFu);
     const uint16_t h = static_cast<uint16_t>((dim >> 16) & 0xFFFFu);
@@ -1223,6 +1321,37 @@ FramePacket FpgaVslamDriver::extractFrame(
     }
 
     const uint32_t nbytes = static_cast<uint32_t>(width) * static_cast<uint32_t>(height);
+    if (plugin_) {
+        const auto t_start = std::chrono::steady_clock::now();
+        uint32_t rx_bytes = 0u, n_records = 0u, n_dropped = 0u;
+        last_tile_cfg_ = tile_cfg;
+        const int rc = plugin_->fn_extract(
+            plugin_->handle, gray_u8, width, height, frame_id, timestamp_ns, thr, tile_cfg,
+            plugin_->buf_a_scratch.data(),
+            static_cast<uint32_t>(plugin_->buf_a_scratch.size()),
+            &rx_bytes, &n_records, &n_dropped);
+        if (rc != 0) {
+            throw std::runtime_error("PL plugin vslam_pl_extract failed with rc=" + std::to_string(rc));
+        }
+        FramePacket pkt;
+        std::string parse_err;
+        if (!parseBufferA(plugin_->buf_a_scratch.data(), rx_bytes, pkt, &parse_err)) {
+            throw std::runtime_error("extractFrame(plugin) parseBufferA failed: " + parse_err);
+        }
+        if (stats_out != nullptr) {
+            stats_out->elapsed_ms = std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - t_start).count();
+            stats_out->rx_bytes     = rx_bytes;
+            stats_out->n_records    = n_records;
+            stats_out->n_dropped    = n_dropped;
+            stats_out->n_pixels     = nbytes;
+            stats_out->kp_ovf_mask  = 0u;
+            stats_out->arb_ovf_mask = 0u;
+            stats_out->tlast_err    = false;
+        }
+        return pkt;
+    }
+
     if (nbytes > slice_pix_.size) {
         throw std::runtime_error("extractFrame: pixel slice too small");
     }
@@ -1315,6 +1444,49 @@ std::vector<MatchResult> FpgaVslamDriver::matchJob(
         return std::vector<MatchResult>(job.n_query, MatchResult{-1, static_cast<uint16_t>(vslam_cfg::MATCH_DIST_NONE)});
     }
 
+    if (plugin_) {
+        if (plugin_->match_out_scratch.size() < job.n_query) {
+            plugin_->match_out_scratch.resize(job.n_query);
+        }
+        uint32_t n_matches = 0u;
+        const int rc = plugin_->fn_match(
+            plugin_->handle,
+            job.stream_u64.data(),
+            static_cast<uint32_t>(job.stream_u64.size()),
+            job.n_train,
+            job.n_query,
+            job.th_dist,
+            job.one_to_one ? 1 : 0,
+            job.check_orient ? 1 : 0,
+            plugin_->match_out_scratch.data(),
+            &n_matches);
+        if (rc != 0) {
+            throw std::runtime_error("PL plugin vslam_pl_match failed with rc=" + std::to_string(rc));
+        }
+        std::vector<MatchResult> res(job.n_query);
+        for (uint32_t i = 0; i < job.n_query; ++i) {
+            const uint32_t w = plugin_->match_out_scratch[i];
+            const uint16_t raw_idx = static_cast<uint16_t>(w & 0xFFFFu);
+            const uint16_t dist    = static_cast<uint16_t>((w >> 16) & 0xFFFFu);
+            int32_t tidx = (raw_idx == 0xFFFFu) ? -1 : static_cast<int32_t>(raw_idx);
+            if (tidx >= 0 && unmap_train && static_cast<size_t>(tidx) < job.sorted_train_indices.size()) {
+                tidx = job.sorted_train_indices[static_cast<size_t>(tidx)];
+            }
+            res[i] = MatchResult{tidx, dist};
+        }
+        if (stats_out != nullptr) {
+            stats_out->elapsed_ms = std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - t_start).count();
+            stats_out->n_train   = job.n_train;
+            stats_out->n_query   = job.n_query;
+            stats_out->n_matches = n_matches;
+            stats_out->cfg_clamp = (job.n_train > static_cast<uint32_t>(vslam_cfg::MATCH_MAX_TRAIN))
+                                || (job.n_query > static_cast<uint32_t>(vslam_cfg::MATCH_MAX_QUERY))
+                                || (job.th_dist > static_cast<uint32_t>(vslam_cfg::BRIEF_BITS));
+        }
+        return res;
+    }
+
     const size_t stream_bytes = job.stream_u64.size() * sizeof(uint64_t);
     const uint32_t out_bytes = job.n_query * 4u;
     if (stream_bytes > slice_buf_b_.size || out_bytes > slice_match_.size) {
@@ -1400,6 +1572,9 @@ std::vector<MatchResult> FpgaVslamDriver::matchJob(
 void FpgaVslamDriver::abortAll() {
     std::lock_guard<std::mutex> lk0(dma0_mtx_);
     std::lock_guard<std::mutex> lk1(dma1_mtx_);
+    if (plugin_) {
+        return;
+    }
     const bool ext_ok = abortEngineAndResetDma(
         vslam_pl::EXT_REG_CTRL,
         vslam_pl::EXT_CTRL_ABORT,

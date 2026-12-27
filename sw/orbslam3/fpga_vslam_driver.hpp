@@ -271,14 +271,15 @@ public:
         std::unique_ptr<IDmaBuffer> dma_buf,
         bool addr_32bit_only = true,
         uint32_t timeout_ms = 2000u);
+    ~FpgaVslamDriver();
 
     FpgaVslamDriver(const FpgaVslamDriver&) = delete;
     FpgaVslamDriver& operator=(const FpgaVslamDriver&) = delete;
 
     uint16_t imgWidth() const { return img_w_; }
     uint16_t imgHeight() const { return img_h_; }
-    uint64_t dmaPhysBase() const { return dma_buf_->physAddr(); }
-    size_t   dmaSize() const { return dma_buf_->size(); }
+    uint64_t dmaPhysBase() const { return dma_buf_ ? dma_buf_->physAddr() : 0ULL; }
+    size_t   dmaSize() const { return dma_buf_ ? dma_buf_->size() : 0u; }
 
     ProbeInfo probe();
 
@@ -337,6 +338,9 @@ private:
     DmaSlice slice_buf_a_{};
     DmaSlice slice_buf_b_{};
     DmaSlice slice_match_{};
+
+    struct PlPluginState;
+    std::unique_ptr<PlPluginState> plugin_;
 
     std::mutex dma0_mtx_;
     std::mutex dma1_mtx_;
