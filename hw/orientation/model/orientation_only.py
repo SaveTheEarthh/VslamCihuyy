@@ -3,15 +3,19 @@
 Orientation module ONLY (Section 4.5 of "ORB-based SLAM accelerator on SoC FPGA").
 Pure Python, no third-party packages.
 
-Per clock the module receives one 37x1 pixel column (from the 37-row line buffer):
-    S(Cin)   = sum of the column
-    m01(Cin) = sum of y * pixel          (y = -18 .. +18, top to bottom)
-    Cout terms come from a 37-cycle delay line (Cout = Cin delayed by 37 clocks)
-
-and updates the moment registers:
-    m00' = m00 + S(Cin) - S(Cout)
-    m01' = m01 + m01(Cin) - m01(Cout)
-    m10' = m10 - 18*S(Cin) - 19*S(Cout) + m00
+Implements the dual-band **2-Band Sliding Octagon** (~15.5 px radius inside the
+37x37 border-aligned window, preserving center cx = c - 18 and rBRIEF alignment).
+Per clock the module receives one 37x1 pixel column (from the 37-row line buffer)
+and splits it into two disjoint horizontal bands:
+    Band A (31x19 inner body, y = -9..+9, P_A=3, D_A=31, H_A=15):
+        m00_a' = m00_a + S_A(c-3)  - S_A(c-34)
+        m01_a' = m01_a + m01_A(c-3) - m01_A(c-34)
+        m10_a' = m10_a + m00_a - 15*S_A(c-3) - 16*S_A(c-34)
+    Band B (19x12 outer caps, |y| = 10..15, P_B=9, D_B=19, H_B=9):
+        m00_b' = m00_b + S_B(c-9)  - S_B(c-28)
+        m01_b' = m01_b + m01_B(c-9) - m01_B(c-28)
+        m10_b' = m10_b + m00_b - 9*S_B(c-9)  - 10*S_B(c-28)
+    Combined moments: (m00, m10, m01) = (m00_a + m00_b, m10_a + m10_b, m01_a + m01_b)
 
 Angle: quadrant from the signs of (m10, m01); then N_D/4 parallel comparators
     |m10| * tan(theta_k) > |m01|
@@ -73,19 +77,43 @@ class OrientationModule:
         self.reset()
 
     def reset(self):
+        self.m00_a = self.m10_a = self.m01_a = 0
+        self.m00_b = self.m10_b = self.m01_b = 0
         self.m00 = self.m10 = self.m01 = 0
-        self._delay = deque([(0, 0)] * WINDOW, maxlen=WINDOW)   # 37-cycle delay line
+        self._pre_a = deque([(0, 0)] * 3, maxlen=3)
+        self._span_a = deque([(0, 0)] * 31, maxlen=31)
+        self._pre_b = deque([(0, 0)] * 9, maxlen=9)
+        self._span_b = deque([(0, 0)] * 19, maxlen=19)
 
     def step(self, col):
         """One clock. `col` = 37 pixels, top (y=-18) to bottom (y=+18). Returns (m00, m10, m01)."""
-        s_in = sum(col)
-        m01_in = sum(y * p for y, p in zip(_YS, col))
-        s_out, m01_out = self._delay[0]          # terms of Cout (entered 37 clocks ago)
-        self._delay.append((s_in, m01_in))
-        m00, m10, m01 = self.m00, self.m10, self.m01      # values before the clock edge
-        self.m10 = m10 - HALF * s_in - (HALF + 1) * s_out + m00
-        self.m01 = m01 + m01_in - m01_out
-        self.m00 = m00 + s_in - s_out
+        # Band A (31x19 inner body: y in -9..+9, H_A=15, P_A=3, D_A=31)
+        sa_cur = sum(col[9:28])
+        ma_cur = sum(y * col[HALF + y] for y in range(-9, 10))
+        sa_in, ma_in = self._pre_a[0]
+        self._pre_a.append((sa_cur, ma_cur))
+        sa_out, ma_out = self._span_a[0]
+        self._span_a.append((sa_in, ma_in))
+        m00_a = self.m00_a
+        self.m10_a += m00_a - 15 * sa_in - 16 * sa_out
+        self.m01_a += ma_in - ma_out
+        self.m00_a = m00_a + sa_in - sa_out
+
+        # Band B (19x12 outer caps: |y| in 10..15, H_B=9, P_B=9, D_B=19)
+        sb_cur = sum(col[3:9]) + sum(col[28:34])
+        mb_cur = sum(y * col[HALF + y] for y in range(-15, -9)) + sum(y * col[HALF + y] for y in range(10, 16))
+        sb_in, mb_in = self._pre_b[0]
+        self._pre_b.append((sb_cur, mb_cur))
+        sb_out, mb_out = self._span_b[0]
+        self._span_b.append((sb_in, mb_in))
+        m00_b = self.m00_b
+        self.m10_b += m00_b - 9 * sb_in - 10 * sb_out
+        self.m01_b += mb_in - mb_out
+        self.m00_b = m00_b + sb_in - sb_out
+
+        self.m00 = self.m00_a + self.m00_b
+        self.m10 = self.m10_a + self.m10_b
+        self.m01 = self.m01_a + self.m01_b
         return self.m00, self.m10, self.m01
 
     def quantize(self, m10, m01):
@@ -135,10 +163,11 @@ def hw_to_image_angle(angle_hw_deg):
 # Demo / sanity checks
 # ------------------------------------------------------------------------- #
 def brute_force_moments(img, cx, cy):
-    """Direct 37x37 sums in the module's (x-mirrored) frame."""
+    """Direct 2-Band Octagon sums in the module's (x-mirrored) frame."""
     m00 = m10 = m01 = 0
-    for dy in range(-HALF, HALF + 1):
-        for dx in range(-HALF, HALF + 1):
+    for dy in range(-15, 16):
+        hx = 15 if abs(dy) <= 9 else 9
+        for dx in range(-hx, hx + 1):
             p = img[cy + dy][cx + dx]
             m00 += p
             m10 += -dx * p

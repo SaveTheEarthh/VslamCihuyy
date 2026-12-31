@@ -111,17 +111,17 @@
 
 ### 2.12 `orient_colsum`
 - **Path:** `hw/orientation/rtl/orient_colsum.sv`
-- **Purpose:** Computes column sum `S(C)` (`SW = PIX_W+6` unsigned) and `m01(C)` (`MCW = PIX_W+11` signed) using `pipelined_adder_tree`.
-- **Parameters:** `PIX_W = 8`, `TAG_W = 1`, `SW = PIX_W + 6`, `MCW = PIX_W + 11`.
-- **Ports:** `clk`, `rst_n`, `valid_in`, `col_data[37*PIX_W-1:0]`, `tag_in`, `valid_out`, `s_out[SW-1:0]`, `m01c_out[MCW-1:0]` (signed), `tag_out`.
-- **Latency / Throughput:** 7 clocks; 1 result/clock.
+- **Purpose:** Dual-band 2-Band Octagon column adder trees splitting each 37-row column into Band A (`y = -9..+9`, 19 rows) and Band B (`|y| = 10..15`, 12 rows), computing `s_a_out` (`SWA = PIX_W+5` unsigned), `m01c_a_out` (`MCWA = PIX_W+9` signed), `s_b_out` (`SWB = PIX_W+4` unsigned), and `m01c_b_out` (`MCWB = PIX_W+8` signed) using `pipelined_adder_tree`.
+- **Parameters:** `PIX_W = 8`, `TAG_W = 1`, `SWA = PIX_W + 5`, `MCWA = PIX_W + 9`, `SWB = PIX_W + 4`, `MCWB = PIX_W + 8`.
+- **Ports:** `clk`, `rst_n`, `valid_in`, `col_data[37*PIX_W-1:0]`, `tag_in`, `valid_out`, `s_a_out[SWA-1:0]`, `m01c_a_out[MCWA-1:0]` (signed), `s_b_out[SWB-1:0]`, `m01c_b_out[MCWB-1:0]` (signed), `tag_out`.
+- **Latency / Throughput:** 6 clocks; 1 result/clock.
 
 ### 2.13 `orient_moments`
 - **Path:** `hw/orientation/rtl/orient_moments.sv`
-- **Purpose:** Sliding 37-column delay line + recursive accumulators for `m00` (`M0W = PIX_W+11` unsigned), `m10` and `m01` (`MW = PIX_W+14` signed, `m10` mirrored).
-- **Parameters:** `PIX_W = 8`, `TAG_W = 1`, `SW`, `MCW`, `M0W`, `MW`.
-- **Ports:** `clk`, `rst_n`, `valid_in`, `s_in[SW-1:0]`, `m01c_in[MCW-1:0]`, `tag_in`, `valid_out`, `m00_out[M0W-1:0]`, `m10_out[MW-1:0]`, `m01_out[MW-1:0]`, `tag_out`.
-- **Latency / Throughput:** 2 clocks; 1 result/clock.
+- **Purpose:** Dual-band 2-Band Octagon sliding delay lines (`PA = 3, DA = 31` for Band A; `PB = 9, DB = 19` for Band B; unreset SRL-friendly shift chains masked by synchronous-reset saturating `col_fill_cnt`) + recursive accumulators combined into `m00` (`M0W = PIX_W+11` unsigned), `m10`, and `m01` (`MW = PIX_W+14` signed, `m10` mirrored).
+- **Parameters:** `PIX_W = 8`, `TAG_W = 1`, `SWA`, `MCWA`, `SWB`, `MCWB`, `M0W`, `MW`.
+- **Ports:** `clk`, `rst_n`, `valid_in`, `s_a_in[SWA-1:0]`, `m01c_a_in[MCWA-1:0]` (signed), `s_b_in[SWB-1:0]`, `m01c_b_in[MCWB-1:0]` (signed), `tag_in`, `valid_out`, `m00_out[M0W-1:0]`, `m10_out[MW-1:0]`, `m01_out[MW-1:0]`, `tag_out`.
+- **Latency / Throughput:** 3 clocks (`U0`/`U1`/`U2`); 1 result/clock.
 
 ### 2.14 `orient_quantizer`
 - **Path:** `hw/orientation/rtl/orient_quantizer.sv`
@@ -132,8 +132,8 @@
 
 ### 2.15 `orient_core`
 - **Path:** `hw/orientation/rtl/orient_core.sv`
-- **Purpose:** Full streaming 37×37 orientation pipeline (`orient_linebuf` → `orient_colsum` → `orient_moments` → `orient_quantizer`).
-- **Parameters:** `PIX_W = 8`, `IMG_W = 640`, `IMG_H = 480`, `N_SECT = 64`, `CW`, `RW`, `SEC_W`, `SW`, `MCW`, `M0W`, `MW`.
+- **Purpose:** Full streaming 2-Band Octagon orientation pipeline inside the 37×37 border-aligned window (`orient_linebuf` → `orient_colsum` → `orient_moments` → `orient_quantizer`).
+- **Parameters:** `PIX_W = 8`, `IMG_W = 640`, `IMG_H = 480`, `N_SECT = 64`, `CW`, `RW`, `SEC_W`, `SWA`, `MCWA`, `SWB`, `MCWB`, `M0W`, `MW`.
 - **Ports:** `clk`, `rst_n`, `pix_valid`, `pix_sof`, `pix_data[PIX_W-1:0]`, `res_valid`, `res_x[CW-1:0]`, `res_y[RW-1:0]`, `res_quad[1:0]`, `res_sector[SEC_W-1:0]`, `res_m00[M0W-1:0]`, `res_m10[MW-1:0]`, `res_m01[MW-1:0]`, plus shared linebuffer tap `lb_col_valid_o`, `lb_col_data_o[37*PIX_W-1:0]`.
 - **Latency / Throughput:** 15 clocks from completing window pixel; 1 result/clock.
 

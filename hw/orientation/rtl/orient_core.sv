@@ -3,12 +3,12 @@
 //
 //   pixels (raster order, 1 px/clock when pix_valid)
 //     -> coordinate counters -> orient_linebuf (37 rows)
-//     -> orient_colsum (S, m01 of the column) -> orient_moments (delay line + m00/m10/m01)
+//     -> orient_colsum (Band A + Band B column sums) -> orient_moments (dual-band sliding + combine)
 //     -> orient_quantizer (quadrant, sector)
 //
-// One result is produced for every valid 37x37 window, i.e. for every pixel whose
-// window centre (res_x, res_y) is at least 18 px from all borders.
-// Latency from the pixel that completes the window to res_valid: 2+7+2+4 = 15 clocks.
+// One 2-Band Octagon result is produced for every valid center (res_x, res_y) at
+// least 18 px from all borders (keeping full 37x37 coordinate/rBRIEF alignment).
+// Latency from the pixel that completes the window to res_valid: 2+6+3+4 = 15 clocks.
 //
 //   pix_sof  : high with the first pixel of a frame (resyncs the x/y counters)
 //   res_m*   : raw moments of that window (hardware frame, m10 mirrored), debug only
@@ -21,8 +21,10 @@ module orient_core #(
     parameter int CW     = $clog2(IMG_W),
     parameter int RW     = $clog2(IMG_H),
     parameter int SEC_W  = $clog2(N_SECT / 4),
-    parameter int SW     = PIX_W + 6,
-    parameter int MCW    = PIX_W + 11,
+    parameter int SWA    = PIX_W + 5,
+    parameter int MCWA   = PIX_W + 9,
+    parameter int SWB    = PIX_W + 4,
+    parameter int MCWB   = PIX_W + 8,
     parameter int M0W    = PIX_W + 11,
     parameter int MW     = PIX_W + 14
 )(
@@ -86,22 +88,36 @@ module orient_core #(
         .pix_valid(pix_valid), .pix_data(pix_data), .pix_col(cur_col), .tag_in(tag0),
         .col_valid(col_valid), .col_data(col_data), .tag_out(tag1));
 
-    logic                  cs_valid;
-    logic [SW-1:0]         cs_s;
-    logic signed [MCW-1:0] cs_m;
-    logic [TAG_W-1:0]      tag2;
-    orient_colsum #(.PIX_W(PIX_W), .TAG_W(TAG_W)) u_cs (
+    logic                   cs_valid;
+    logic [SWA-1:0]         cs_sa;
+    logic signed [MCWA-1:0] cs_ma;
+    logic [SWB-1:0]         cs_sb;
+    logic signed [MCWB-1:0] cs_mb;
+    logic [TAG_W-1:0]       tag2;
+    orient_colsum #(
+        .PIX_W(PIX_W), .TAG_W(TAG_W),
+        .SWA(SWA), .MCWA(MCWA), .SWB(SWB), .MCWB(MCWB)
+    ) u_cs (
         .clk(clk), .rst_n(rst_n),
         .valid_in(col_valid), .col_data(col_data), .tag_in(tag1),
-        .valid_out(cs_valid), .s_out(cs_s), .m01c_out(cs_m), .tag_out(tag2));
+        .valid_out(cs_valid),
+        .s_a_out(cs_sa), .m01c_a_out(cs_ma),
+        .s_b_out(cs_sb), .m01c_b_out(cs_mb),
+        .tag_out(tag2));
 
     logic                  mo_valid;
     logic [M0W-1:0]        mo_m00;
     logic signed [MW-1:0]  mo_m10, mo_m01;
     logic [TAG_W-1:0]      tag3;
-    orient_moments #(.PIX_W(PIX_W), .TAG_W(TAG_W)) u_mo (
+    orient_moments #(
+        .PIX_W(PIX_W), .TAG_W(TAG_W),
+        .SWA(SWA), .MCWA(MCWA), .SWB(SWB), .MCWB(MCWB), .M0W(M0W), .MW(MW)
+    ) u_mo (
         .clk(clk), .rst_n(rst_n),
-        .valid_in(cs_valid), .s_in(cs_s), .m01c_in(cs_m), .tag_in(tag2),
+        .valid_in(cs_valid),
+        .s_a_in(cs_sa), .m01c_a_in(cs_ma),
+        .s_b_in(cs_sb), .m01c_b_in(cs_mb),
+        .tag_in(tag2),
         .valid_out(mo_valid), .m00_out(mo_m00), .m10_out(mo_m10), .m01_out(mo_m01),
         .tag_out(tag3));
 

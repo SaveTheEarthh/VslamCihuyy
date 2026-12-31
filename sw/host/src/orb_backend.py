@@ -309,6 +309,38 @@ def _rot_to_rvec(R: np.ndarray) -> np.ndarray:
     return w * (theta / (2.0 * math.sin(theta)))
 
 
+def _refine_essential_sampson(
+    R0: np.ndarray,
+    t0: np.ndarray,
+    K_inv: np.ndarray,
+    pts0_h: np.ndarray,
+    pts1_h: np.ndarray,
+    max_nfev: int = 30,
+) -> np.ndarray:
+    """Refine E = [t]_x R directly on the 5-DOF Essential manifold by minimizing Sampson error."""
+    rvec0 = _rot_to_rvec(R0)
+    az0 = math.atan2(float(t0[1]), float(t0[0]))
+    el0 = math.asin(float(np.clip(t0[2], -1.0, 1.0)))
+
+    def _res(q: np.ndarray) -> np.ndarray:
+        R = _rodrigues(q[:3])
+        az, el = float(q[3]), float(q[4])
+        t = np.array([math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el)])
+        tx = np.array([[0.0, -t[2], t[1]], [t[2], 0.0, -t[0]], [-t[1], t[0], 0.0]])
+        F = K_inv.T @ (tx @ R) @ K_inv
+        Fp0 = F @ pts0_h.T
+        Ftp1 = F.T @ pts1_h.T
+        num = np.sum(pts1_h.T * Fp0, axis=0)
+        return num / np.sqrt(Fp0[0] ** 2 + Fp0[1] ** 2 + Ftp1[0] ** 2 + Ftp1[1] ** 2 + 1e-12)
+
+    sol = least_squares(_res, np.concatenate([rvec0, [az0, el0]]), loss="soft_l1", f_scale=1.0, max_nfev=max_nfev)
+    R = _rodrigues(sol.x[:3])
+    az, el = float(sol.x[3]), float(sol.x[4])
+    t = np.array([math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el)])
+    tx = np.array([[0.0, -t[2], t[1]], [t[2], 0.0, -t[0]], [-t[1], t[0], 0.0]])
+    return tx @ R
+
+
 def estimate_pose_and_triangulate(
     pts0: np.ndarray,
     pts1: np.ndarray,
@@ -333,6 +365,7 @@ def estimate_pose_and_triangulate(
     best_score = (0, -1e18)
     best_E = None
     thresh_sq = thresh_px * thresh_px
+    lo_budget = 12
 
     for _ in range(ransac_iters):
         idx = rng.choice(len(pts0), size=8, replace=False)
@@ -341,26 +374,32 @@ def estimate_pose_and_triangulate(
 
         inliers = err_sq < thresh_sq
         cnt = int(inliers.sum())
-        if cnt < max(8, best_score[0]):
+        near_best = (lo_budget > 0) and (cnt >= max(8, int(0.8 * best_score[0])))
+        if cnt < max(8, best_score[0]) and not near_best:
             continue
-        good, _, _, _, pos = _decompose_cheirality(E_cand, x0[inliers], x1[inliers])
+        good, R_c, t_c, _, pos = _decompose_cheirality(E_cand, x0[inliers], x1[inliers])
         if good < 8:
             continue
         inlier_idx = np.flatnonzero(inliers)
         pos_mask = np.zeros(len(pts0), dtype=bool)
         pos_mask[inlier_idx[pos]] = True
         score = (good, -float(err_sq[pos_mask].sum()))
-        if score > best_score:
+        improved = score > best_score
+        if improved:
             best_score = score
             best_inliers = pos_mask
             best_E = E_cand
+        if improved or (lo_budget > 0 and good >= max(8, int(0.8 * best_score[0]))):
+            if not improved:
+                lo_budget -= 1
+            cur_mask, R_lo, t_lo = pos_mask, R_c, t_c
             for _lo in range(2):
-                E_lo = _enforce_essential(_eight_point_essential(x0[best_inliers], x1[best_inliers]))
+                E_lo = _refine_essential_sampson(R_lo, t_lo, K_inv, pts0_h[cur_mask], pts1_h[cur_mask])
                 err_lo = _sampson_err_sq(E_lo, K_inv, pts0_h, pts1_h)
                 inl_lo = err_lo < thresh_sq
-                if int(inl_lo.sum()) < best_score[0]:
+                if int(inl_lo.sum()) < max(8, best_score[0]):
                     break
-                g_lo, _, _, _, p_lo = _decompose_cheirality(E_lo, x0[inl_lo], x1[inl_lo])
+                g_lo, R_lo, t_lo, _, p_lo = _decompose_cheirality(E_lo, x0[inl_lo], x1[inl_lo])
                 if g_lo < 8:
                     break
                 ii = np.flatnonzero(inl_lo)
@@ -371,6 +410,7 @@ def estimate_pose_and_triangulate(
                     best_score = sc_lo
                     best_inliers = pm
                     best_E = E_lo
+                    cur_mask = pm
                 else:
                     break
             if best_score[0] > 0.95 * len(pts0):
