@@ -16,52 +16,68 @@ module kp_fifo #(
     output logic [DW-1:0]  rd_data,
     output logic           empty
 );
-    logic [AW:0] wptr, rptr;
-
-    assign empty = (wptr == rptr);
-    assign full  = (wptr[AW-1:0] == rptr[AW-1:0]) && (wptr[AW] != rptr[AW]);
-
     generate
         if (AW >= 8) begin : g_bram_fwft
-            // Synchronous-read BRAM + 1-word write-to-head bypass -> cycle-exact FWFT without LUTRAM
-            (* ram_style = "block" *) logic [DW-1:0] mem [0:(1<<AW)-1];
-            logic [DW-1:0] mem_q, byp_data;
-            logic          byp_v;
-            logic [AW:0]   rptr_p1;
+            // 2-stage FF-head + SDP BRAM prefetch FWFT: breaks RAMB->kp_match->RAMB timing loop
+            localparam int DEPTH = 1 << AW;
 
-            wire           do_wr     = wr_en && !full;
-            wire           do_rd     = rd_en && !empty;
-            wire [AW:0]    next_rptr = do_rd ? rptr_p1 : rptr;
-            wire           eq_one    = (wptr == rptr_p1);
+            (* ram_style = "block" *) logic [DW-1:0] mem [0:DEPTH-1];
+            logic [DW-1:0] mem_q, head_data, pref_byp_data;
+            logic          pref_byp, empty_r, full_r;
+            logic [AW:0]   cnt;
+            logic [AW-1:0] bram_wptr, bram_rptr;
+
+            assign empty   = empty_r;
+            assign full    = full_r;
+            assign rd_data = head_data;
+
+            wire           do_wr         = wr_en && !full_r;
+            wire           do_rd         = rd_en && !empty_r;
+            wire [DW-1:0]  pref_data     = pref_byp ? pref_byp_data : mem_q;
+            wire           bram_we       = do_wr && ((cnt >= (AW+1)'(3)) || ((cnt == (AW+1)'(2)) && !do_rd));
+            wire           bram_re       = do_rd && (cnt >= (AW+1)'(3));
+            wire           load_pref_byp = do_wr && (((cnt == (AW+1)'(1)) && !do_rd) || ((cnt == (AW+1)'(2)) && do_rd));
+            wire [AW:0]    cnt_next      = cnt + {{AW{1'b0}}, do_wr} - {{AW{1'b0}}, do_rd};
 
             always_ff @(posedge clk) begin
-                if (do_wr) mem[wptr[AW-1:0]] <= wr_data;
-                mem_q <= mem[next_rptr[AW-1:0]];
+                if (bram_we) mem[bram_wptr] <= wr_data;
+                if (bram_re) mem_q <= mem[bram_rptr];
             end
 
             always_ff @(posedge clk) begin
                 if (!rst_n || flush) begin
-                    wptr     <= '0;
-                    rptr     <= '0;
-                    rptr_p1  <= {{AW{1'b0}}, 1'b1};
-                    byp_v    <= 1'b0;
-                    byp_data <= '0;
+                    cnt           <= '0;
+                    empty_r       <= 1'b1;
+                    full_r        <= 1'b0;
+                    bram_wptr     <= '0;
+                    bram_rptr     <= '0;
+                    pref_byp      <= 1'b0;
+                    pref_byp_data <= '0;
+                    head_data     <= '0;
                 end else begin
-                    if (do_wr) wptr <= wptr + 1'b1;
-                    rptr <= next_rptr;
-                    if (do_rd) rptr_p1 <= rptr_p1 + 1'b1;
-                    if (do_wr && (do_rd ? eq_one : empty)) begin
-                        byp_v    <= 1'b1;
-                        byp_data <= wr_data;
-                    end else begin
-                        byp_v <= 1'b0;
+                    cnt     <= cnt_next;
+                    empty_r <= (cnt_next == '0);
+                    full_r  <= (cnt_next == (AW+1)'(DEPTH));
+                    if (bram_we) bram_wptr <= bram_wptr + 1'b1;
+                    if (bram_re) bram_rptr <= bram_rptr + 1'b1;
+                    if (do_wr && ((cnt == '0) || ((cnt == (AW+1)'(1)) && do_rd))) begin
+                        head_data <= wr_data;
+                    end else if (do_rd && (cnt >= (AW+1)'(2))) begin
+                        head_data <= pref_data;
+                    end
+                    if (load_pref_byp) begin
+                        pref_byp      <= 1'b1;
+                        pref_byp_data <= wr_data;
+                    end else if (do_rd) begin
+                        pref_byp <= 1'b0;
                     end
                 end
             end
-
-            assign rd_data = byp_v ? byp_data : mem_q;
         end else begin : g_dist_fwft
+            logic [AW:0]   wptr, rptr;
             logic [DW-1:0] mem [0:(1<<AW)-1];
+            assign empty   = (wptr == rptr);
+            assign full    = (wptr[AW-1:0] == rptr[AW-1:0]) && (wptr[AW] != rptr[AW]);
             assign rd_data = mem[rptr[AW-1:0]];
 
             always_ff @(posedge clk) begin

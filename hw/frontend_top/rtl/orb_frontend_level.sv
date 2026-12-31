@@ -48,6 +48,19 @@ module orb_frontend_level #(
     wire [35:0]  nms_kp_data;
     wire         nms_kp_is_hi;
 
+    // Local per-level config registers isolate central CSR fanout from FAST comparators
+    (* equivalent_register_removal = "no", max_fanout = 32 *) logic [7:0]  thr_q;
+    (* equivalent_register_removal = "no", max_fanout = 32 *) logic [16:0] tile_cfg_q;
+    always_ff @(posedge clk) begin
+        if (rst) begin
+            thr_q      <= 8'(vslam_cfg_pkg::FAST_THR);
+            tile_cfg_q <= 17'd0;
+        end else begin
+            thr_q      <= thr;
+            tile_cfg_q <= tile_cfg[16:0];
+        end
+    end
+
     orb_window7 #(.IMG_W(IMG_W), .IMG_H(IMG_H)) u_win (
         .clk(clk), .rst(rst),
         .in_valid(in_valid), .in_pixel(in_pixel),
@@ -57,8 +70,8 @@ module orb_frontend_level #(
 
     orb_fast_core u_fast (
         .clk(clk), .rst(rst),
-        .in_valid(win_valid), .win(win_data), .thr(thr),
-        .dual_en(tile_cfg[16]), .thr_lo(tile_cfg[7:0]),
+        .in_valid(win_valid), .win(win_data), .thr(thr_q),
+        .dual_en(tile_cfg_q[16]), .thr_lo(tile_cfg_q[7:0]),
         .out_valid(fs_valid), .out_score(fs_score), .out_is_hi(fs_is_hi)
     );
 
@@ -78,9 +91,9 @@ module orb_frontend_level #(
         .IMG_H(IMG_H)
     ) u_tile_gate (
         .clk(clk), .rst(rst),
-        .tile_en(tile_cfg[16]),
-        .max_hi(tile_cfg[15:12]),
-        .max_lo(tile_cfg[11:8]),
+        .tile_en(tile_cfg_q[16]),
+        .max_hi(tile_cfg_q[15:12]),
+        .max_lo(tile_cfg_q[11:8]),
         .in_valid(nms_kp_valid),
         .in_kp(nms_kp_data),
         .in_is_hi(nms_kp_is_hi),

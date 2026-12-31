@@ -277,13 +277,14 @@ module orb_frontend_top #(
             assign kp_ovf = lvl_kp_ovf;
 
             // ---- 2-deep non-shifting CE ring FIFOs (4 levels) -> fullness-first aged RR -> 1x shared rbrief_fast ----
-            logic [META_W-1:0]   lvl_ometa [0:3];
-            logic [1:0]          q_cnt     [0:3];
-            logic [3:0]          q_rptr, q_wptr, aged, h_ovf, grant;
-            logic [3:0]          q_req, q_full;
-            logic [1:0]          rr_ptr, sel_lvl;
-            logic [META_W-1:0]   head_meta [0:3];
-            logic [WIN_BITS-1:0] head_win  [0:3];
+            logic [META_W-1:0]                   lvl_ometa [0:3];
+            logic [1:0]                          q_cnt     [0:3];
+            logic [3:0]                          q_rptr, q_wptr, aged, h_ovf;
+            (* max_fanout = 256 *) logic [3:0]   grant;
+            logic [3:0]                          q_req, q_full;
+            logic [1:0]                          rr_ptr, sel_lvl;
+            logic [META_W-1:0]                   head_meta [0:3];
+            logic [WIN_BITS-1:0]                 head_win  [0:3];
 
             for (genvar m = 0; m < 4; m++) begin : g_meta_pack
                 assign lvl_ometa[m] = {lvl_oscore[m], lvl_oy[m], lvl_ox[m], lvl_oquad[m], lvl_osector[m]};
@@ -291,8 +292,8 @@ module orb_frontend_top #(
                 assign q_full[m]    = (q_cnt[m] == 2'd2);
             end
 
-            wire       any_req  = |q_req;
-            wire [3:0] aged_req = q_req & aged;
+            (* max_fanout = 256 *) wire any_req  = |q_req;
+            wire [3:0]                  aged_req = q_req & aged;
 
             always_comb begin
                 grant   = 4'b0000;
@@ -370,22 +371,40 @@ module orb_frontend_top #(
             end
 
             // Unreset 2-slot CE-only ring storage per level -> zero shift mux LUTs
+            // Replicated read pointers + max_fanout CEs cap routing load on 8214-bit patches
+            localparam int N_WIN_REP = 32;
+            localparam int WIN_CHUNK = (WIN_BITS + N_WIN_REP - 1) / N_WIN_REP;
+
             for (genvar s = 0; s < 4; s++) begin : g_hold
-                logic [META_W-1:0]   slot_meta0, slot_meta1;
-                logic [WIN_BITS-1:0] slot_win0,  slot_win1;
+                logic [META_W-1:0]                                  slot_meta0, slot_meta1;
+                logic [WIN_BITS-1:0]                                slot_win0,  slot_win1;
+                (* equivalent_register_removal = "no" *) logic [N_WIN_REP-1:0] q_rptr_rep;
+
                 wire do_push_s = lvl_ovalid[s] && (!q_full[s] || grant[s]);
+                (* max_fanout = 256 *) wire slot_ce0 = do_push_s && !q_wptr[s];
+                (* max_fanout = 256 *) wire slot_ce1 = do_push_s &&  q_wptr[s];
+
                 always_ff @(posedge clk) begin
-                    if (do_push_s && !q_wptr[s]) begin
+                    if (rst) begin
+                        q_rptr_rep <= '0;
+                    end else if (grant[s]) begin
+                        q_rptr_rep <= ~q_rptr_rep;
+                    end
+                    if (slot_ce0) begin
                         slot_meta0 <= lvl_ometa[s];
                         slot_win0  <= lvl_owin[s];
                     end
-                    if (do_push_s && q_wptr[s]) begin
+                    if (slot_ce1) begin
                         slot_meta1 <= lvl_ometa[s];
                         slot_win1  <= lvl_owin[s];
                     end
                 end
                 assign head_meta[s] = q_rptr[s] ? slot_meta1 : slot_meta0;
-                assign head_win[s]  = q_rptr[s] ? slot_win1  : slot_win0;
+                for (genvar c = 0; c < N_WIN_REP; c++) begin : g_win_mux
+                    localparam int LO = c * WIN_CHUNK;
+                    localparam int HI = (LO + WIN_CHUNK <= WIN_BITS) ? (LO + WIN_CHUNK - 1) : (WIN_BITS - 1);
+                    assign head_win[s][HI:LO] = q_rptr_rep[c] ? slot_win1[HI:LO] : slot_win0[HI:LO];
+                end
             end
 
             wire [META_W-1:0]   sel_meta = grant[0] ? head_meta[0] :

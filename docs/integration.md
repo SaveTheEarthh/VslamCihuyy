@@ -139,7 +139,7 @@
 
 ### 2.16 `kp_fifo`
 - **Path:** `hw/orientation/rtl/kp_fifo.sv`
-- **Purpose:** Synchronous FWFT FIFO (`depth = 2**AW`) with synchronous `flush` and `rst_n`. Uses synchronous-read BRAM (`(* ram_style = "block" *)` + 1-word write-to-head bypass) when `AW >= 8` (1 `RAMB18E2` at `AW=10`, avoiding 320 LUTRAMs) and distributed RAM when `AW < 8`.
+- **Purpose:** Synchronous FWFT FIFO (`depth = 2**AW`) with synchronous `flush` and `rst_n`. Uses 2-stage FF-head + SDP BRAM prefetch FWFT (`(* ram_style = "block" *)`) when `AW >= 8` (breaking the `RAMB36E2 → kp_match → RAMB36E2` timing loop; L0 `2 RAMB36`, L1 `1 RAMB36`, L2/L3 `1 RAMB18` each) and distributed RAM when `AW < 8`.
 - **Parameters:** `DW = 16`, `AW = vslam_cfg_pkg::KP_FIFO_AW` (`10`).
 - **Ports:** `clk`, `rst_n`, `flush`, `wr_en`, `wr_data[DW-1:0]`, `full`, `rd_en`, `rd_data[DW-1:0]`, `empty`.
 
@@ -301,6 +301,19 @@ From `util_summary.rpt`, `util_hier.rpt`, and `timing_summary.rpt` (out-of-conte
 - **Vivado P&R (`opt_design`/`place_design`/`route_design`), bitstream generation, and routed timing/congestion:** At `52.94%` pre-`opt_design` LUT utilization (`78.13%` URAM), post-route timing and routing congestion on K26 remain **UNKNOWN** until `impl` runs with PS block-design + AXI DMA.
 - **Full `640×480` extractor + `orb_match_top` co-sim & Kria KV260 hardware/DMA test:** Extractor full-system sims ran at `144×108` / `104×84`; board Zynq Ultrascale+ PS+PL AXI DMA integration and on-hardware throughput remain **UNKNOWN**.
 - **Out-of-scope algorithmic item (#7):** 8 pyramid levels (`L0..L7`), FAST retry threshold (`thr=7`), and Harris corner scoring were intentionally excluded (out of integration scope; 8 levels would exceed K26 LUT/BRAM budget without time-multiplexing).
+
+### Vivado 2026.1 Full-BD Routed Timing Closure & Bitstream (2026-12-31, Option 1B)
+- **RTL timing-closure fixes (zero accuracy impact):**
+  - `hw/orientation/rtl/kp_fifo.sv`: 2-stage FF-head + SDP BRAM prefetch FWFT (`AW >= 8`), eliminating the `RAMB36E2 → kp_match → RAMB36E2` loop (BRAM inferred across all 4 levels: L0 `2 RAMB36`, L1 `1 RAMB36`, L2/L3 `1 RAMB18` each).
+  - `hw/frontend_top/rtl/orb_frontend_level.sv`: per-level `thr_q` / `tile_cfg_q` registers (`equivalent_register_removal = "no"`, `max_fanout = 32`).
+  - `hw/frontend_top/rtl/orb_frontend_top.sv`: 32-way replicated `q_rptr_rep` slicing `8,214`-bit `head_win[s]` muxes + `max_fanout = 256` on `grant`, `any_req`, `slot_ce0`, `slot_ce1`.
+- **Implementation strategy (`impl/VSLAM/VSLAM.xpr`):** `Congestion_SpreadLogic_low` + post-route `phys_opt_design Explore` (`route_design` with `AlternateCLBRouting`).
+- **Full-BD routed results (`vslam_bd_wrapper`, K26 `xck26-sfvc784-2LV-c` @ `200.000 MHz`, `build/vivado_bd/`):**
+  - **Timing (`clk_pl_0`, `5.000 ns`):** **`WNS = +0.095 ns`**, `TNS = 0.000 ns` (`0 / 273,359` failing); **`WHS = +0.010 ns`**, `THS = 0.000 ns` (`0 / 273,359` failing); **`WPWS = +1.000 ns`** (`0 / 125,515` failing); `check_timing`: `0` issues.
+  - **Routing & DRC:** `186,772 / 186,772` routable nets fully routed (`0` errors); `write_bitstream` completed with `0` DRC errors (`vslam_v2.bit`, `vslam_v2.hwh`).
+  - **Utilization & Power:** `85,101` LUTs (`72.66%`), `120,330` FFs (`51.37%`, `0` latches), `14,496 / 14,640` CLBs (`99.02%`), `58.5` BRAM (`40.63%`: `47 RAMB36E2`, `23 RAMB18E2`), `50` URAM (`78.13%`), `59` DSP (`4.73%`), `4.819 W` total on-chip power (`2.425 W` PS8, `2.075 W` PL dynamic, `0.319 W` static; `36.2 °C` junction temp).
+- **Verification:** `13/13` Vivado `xsim` TBs + `+gap=40` Icarus `tb_orient`/`tb_patch` + `sw/host/test/test_backend.py` (`100%` bit-exact, zero vector diffs); 5-run EuRoC `V1_03_difficult` (`91.86%` median coverage, `0.1114 m` Body ATE RMSE, `1/1` final map, `62.26 mm` RPE).
+- **Pending on hardware:** Flashing and live boot/DMA verification of `vslam_v2.bit` + `vslam_v2.hwh` on the physical KR260 board.
 
 ---
 
