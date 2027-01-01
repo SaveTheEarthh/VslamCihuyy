@@ -18,13 +18,18 @@ STRIDE="${STRIDE:-1}"
 MAX_FRAMES="${MAX_FRAMES:-0}"
 FORCE_CONVERT="${FORCE_CONVERT:-0}"
 DO_LOAD_BIT="${DO_LOAD_BIT:-1}"
+USE_VIEWER="${USE_VIEWER:-0}"
 
 VOC_FILE="${ORBSLAM3_DIR}/Vocabulary/ORBvoc.txt"
 MONO_BIN="${ORBSLAM3_DIR}/Examples/Monocular/mono_tum_kr260"
 
 RUN_WRAP=()
-if [[ -z "${DISPLAY:-}" ]] && command -v xvfb-run >/dev/null 2>&1; then
-    RUN_WRAP=(xvfb-run -a)
+MONO_ARGS=()
+if [[ "${USE_VIEWER}" == "1" ]]; then
+    MONO_ARGS+=(--viewer)
+    if [[ -z "${DISPLAY:-}" ]] && command -v xvfb-run >/dev/null 2>&1; then
+        RUN_WRAP=(xvfb-run -a)
+    fi
 fi
 
 echo "[1/4] Checking inputs and converting video -> TUM sequence..."
@@ -51,7 +56,7 @@ echo "[2/4] ORB_SLAM3 CPU-only (VSLAM_USE_FPGA=0)..."
 (
     cd "${OUT_DIR}"
     rm -f KeyFrameTrajectory.txt CameraTrajectory.txt
-    VSLAM_USE_FPGA=0 "${RUN_WRAP[@]}" "${MONO_BIN}" "${VOC_FILE}" "${YAML_CFG}" "${TUM_DIR}" 2>&1 | tee orbslam3_cpu.log
+    VSLAM_USE_FPGA=0 "${RUN_WRAP[@]}" "${MONO_BIN}" "${VOC_FILE}" "${YAML_CFG}" "${TUM_DIR}" "${MONO_ARGS[@]}" 2>&1 | tee orbslam3_cpu.log
     if [[ -f CameraTrajectory.txt ]]; then
         cp -f CameraTrajectory.txt orbslam3_cpu_traj.txt
     elif [[ -f KeyFrameTrajectory.txt ]]; then
@@ -80,7 +85,7 @@ fi
     done
     sudo "${FPGA_ENV[@]}" \
         LD_LIBRARY_PATH="${LOCAL_PREFIX}/lib:${LD_LIBRARY_PATH:-}" \
-        "${RUN_WRAP[@]}" "${MONO_BIN}" "${VOC_FILE}" "${YAML_CFG}" "${TUM_DIR}" 2>&1 | tee orbslam3_fpga.log
+        "${RUN_WRAP[@]}" "${MONO_BIN}" "${VOC_FILE}" "${YAML_CFG}" "${TUM_DIR}" "${MONO_ARGS[@]}" 2>&1 | tee orbslam3_fpga.log
     if [[ -f CameraTrajectory.txt ]]; then
         cp -f CameraTrajectory.txt orbslam3_fpga_traj.txt
     elif [[ -f KeyFrameTrajectory.txt ]]; then

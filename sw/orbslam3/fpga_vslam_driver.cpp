@@ -29,25 +29,47 @@ inline size_t align4k(size_t n) {
 }
 
 inline uint16_t readLe16(const uint8_t* p) {
+#if defined(__BYTE_ORDER__) && (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
+    uint16_t v = 0;
+    std::memcpy(&v, p, sizeof(v));
+    return v;
+#else
     return static_cast<uint16_t>(p[0]) | (static_cast<uint16_t>(p[1]) << 8);
+#endif
 }
 
 inline uint32_t readLe32(const uint8_t* p) {
+#if defined(__BYTE_ORDER__) && (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
+    uint32_t v = 0;
+    std::memcpy(&v, p, sizeof(v));
+    return v;
+#else
     return static_cast<uint32_t>(p[0])
          | (static_cast<uint32_t>(p[1]) << 8)
          | (static_cast<uint32_t>(p[2]) << 16)
          | (static_cast<uint32_t>(p[3]) << 24);
+#endif
 }
 
 inline uint64_t readLe64(const uint8_t* p) {
+#if defined(__BYTE_ORDER__) && (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
+    uint64_t v = 0;
+    std::memcpy(&v, p, sizeof(v));
+    return v;
+#else
     return static_cast<uint64_t>(readLe32(p))
          | (static_cast<uint64_t>(readLe32(p + 4)) << 32);
+#endif
 }
 
 inline void writeLe64(uint8_t* p, uint64_t v) {
+#if defined(__BYTE_ORDER__) && (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
+    std::memcpy(p, &v, sizeof(v));
+#else
     for (int i = 0; i < 8; ++i) {
         p[i] = static_cast<uint8_t>((v >> (8 * i)) & 0xFFu);
     }
+#endif
 }
 
 uint64_t readSysfsUint(const std::string& path) {
@@ -60,9 +82,10 @@ uint64_t readSysfsUint(const std::string& path) {
     return std::stoull(val, nullptr, 0);
 }
 
-struct OctNode {
-    float               x0 = 0.0f, x1 = 0.0f, y0 = 0.0f, y1 = 0.0f;
-    std::vector<size_t> idxs;
+struct FlatOctNode {
+    float    x0 = 0.0f, x1 = 0.0f, y0 = 0.0f, y1 = 0.0f;
+    uint32_t off = 0u;
+    uint32_t cnt = 0u;
 };
 
 inline void dmaMemoryBarrier() {
@@ -499,28 +522,48 @@ static std::vector<size_t> distributeOctTreeLevelIndices(
     const int n_ini = std::max(1, static_cast<int>(std::llround(
         static_cast<double>(box_w) / static_cast<double>(std::max(1.0f, box_h)))));
     const float h_step = box_w / static_cast<float>(n_ini);
+    const size_t total_n = level_indices.size();
 
-    std::vector<OctNode> nodes;
+    // Flat index pool avoids per-node heap allocations inside the split loop.
+    std::vector<size_t> pool;
+    std::vector<size_t> next_pool;
+    std::vector<size_t> tmp;
+    pool.reserve(total_n);
+    next_pool.reserve(total_n);
+    tmp.resize(total_n);
+
+    std::vector<FlatOctNode> nodes;
+    std::vector<FlatOctNode> new_nodes;
+    std::vector<FlatOctNode> next_nodes;
     nodes.reserve(max_features + 8);
+    new_nodes.reserve(max_features + 8);
+    next_nodes.reserve(max_features + 8);
+
+    std::vector<size_t> splittable;
+    std::vector<uint8_t> split_mark;
+    splittable.reserve(max_features + 8);
+    split_mark.reserve(max_features + 8);
+
     for (int i = 0; i < n_ini; ++i) {
         const float x0 = static_cast<float>(i) * h_step;
         const float x1 = static_cast<float>(i + 1) * h_step;
-        OctNode node{x0, x1, 0.0f, box_h, {}};
+        const uint32_t off = static_cast<uint32_t>(pool.size());
         for (size_t idx : level_indices) {
             const float x = in[idx].x;
             if ((x >= x0 && x < x1) || (i == n_ini - 1 && x <= x1)) {
-                node.idxs.push_back(idx);
+                pool.push_back(idx);
             }
         }
-        if (!node.idxs.empty()) {
-            nodes.push_back(std::move(node));
+        const uint32_t cnt = static_cast<uint32_t>(pool.size()) - off;
+        if (cnt > 0u) {
+            nodes.push_back(FlatOctNode{x0, x1, 0.0f, box_h, off, cnt});
         }
     }
 
     while (nodes.size() < max_features) {
-        std::vector<size_t> splittable;
+        splittable.clear();
         for (size_t i = 0; i < nodes.size(); ++i) {
-            if (nodes[i].idxs.size() > 1) {
+            if (nodes[i].cnt > 1u) {
                 splittable.push_back(i);
             }
         }
@@ -528,66 +571,97 @@ static std::vector<size_t> distributeOctTreeLevelIndices(
             break;
         }
         std::sort(splittable.begin(), splittable.end(), [&](size_t a, size_t b) {
-            return nodes[a].idxs.size() > nodes[b].idxs.size();
+            return nodes[a].cnt > nodes[b].cnt;
         });
 
         size_t budget = max_features - nodes.size();
-        std::vector<bool> split_mark(nodes.size(), false);
-        std::vector<OctNode> new_nodes;
+        split_mark.assign(nodes.size(), 0u);
+        new_nodes.clear();
 
         for (size_t ni : splittable) {
             if (budget == 0) break;
-            const OctNode& n = nodes[ni];
+            const FlatOctNode& n = nodes[ni];
             const float xm = 0.5f * (n.x0 + n.x1);
             const float ym = 0.5f * (n.y0 + n.y1);
-            std::array<std::vector<size_t>, 4> quads;
-            for (size_t idx : n.idxs) {
+            uint32_t qcnt[4] = {0u, 0u, 0u, 0u};
+            const uint32_t end = n.off + n.cnt;
+            for (uint32_t p = n.off; p < end; ++p) {
+                const auto& kp = in[pool[p]];
+                const int q = (kp.x < xm ? 0 : 1) + (kp.y < ym ? 0 : 2);
+                qcnt[q]++;
+            }
+            int non_empty = 0;
+            for (int q = 0; q < 4; ++q) {
+                if (qcnt[q] > 0u) ++non_empty;
+            }
+            if (non_empty <= 1) {
+                continue;
+            }
+
+            uint32_t qoff[4];
+            uint32_t cur = n.off;
+            for (int q = 0; q < 4; ++q) {
+                qoff[q] = cur;
+                cur += qcnt[q];
+            }
+            uint32_t qwrite[4] = {qoff[0], qoff[1], qoff[2], qoff[3]};
+            for (uint32_t p = n.off; p < end; ++p) {
+                const size_t idx = pool[p];
                 const auto& kp = in[idx];
                 const int q = (kp.x < xm ? 0 : 1) + (kp.y < ym ? 0 : 2);
-                quads[q].push_back(idx);
+                tmp[qwrite[q]++] = idx;
             }
+            std::memcpy(pool.data() + n.off, tmp.data() + n.off, static_cast<size_t>(n.cnt) * sizeof(size_t));
+
             const float bx0[4] = {n.x0, xm, n.x0, xm};
             const float bx1[4] = {xm, n.x1, xm, n.x1};
             const float by0[4] = {n.y0, n.y0, ym, ym};
             const float by1[4] = {ym, ym, n.y1, n.y1};
-            std::vector<OctNode> children;
+            split_mark[ni] = 1u;
+            const size_t added = static_cast<size_t>(non_empty - 1);
+            budget = (budget >= added) ? (budget - added) : 0u;
             for (int q = 0; q < 4; ++q) {
-                if (!quads[q].empty()) {
-                    children.push_back(OctNode{bx0[q], bx1[q], by0[q], by1[q], std::move(quads[q])});
-                }
-            }
-            if (children.size() > 1) {
-                split_mark[ni] = true;
-                budget = (budget >= (children.size() - 1)) ? (budget - (children.size() - 1)) : 0;
-                for (auto& c : children) {
-                    new_nodes.push_back(std::move(c));
+                if (qcnt[q] > 0u) {
+                    new_nodes.push_back(FlatOctNode{bx0[q], bx1[q], by0[q], by1[q], qoff[q], qcnt[q]});
                 }
             }
         }
 
         if (new_nodes.empty()) break;
 
-        std::vector<OctNode> next_nodes;
-        next_nodes.reserve(nodes.size() + new_nodes.size());
+        next_nodes.clear();
+        next_pool.clear();
         for (size_t i = 0; i < nodes.size(); ++i) {
             if (!split_mark[i]) {
-                next_nodes.push_back(std::move(nodes[i]));
+                FlatOctNode kept_n = nodes[i];
+                const uint32_t dst_off = static_cast<uint32_t>(next_pool.size());
+                next_pool.insert(next_pool.end(), pool.begin() + kept_n.off, pool.begin() + kept_n.off + kept_n.cnt);
+                kept_n.off = dst_off;
+                next_nodes.push_back(kept_n);
             }
         }
-        for (auto& c : new_nodes) {
-            next_nodes.push_back(std::move(c));
+        for (FlatOctNode c : new_nodes) {
+            const uint32_t dst_off = static_cast<uint32_t>(next_pool.size());
+            next_pool.insert(next_pool.end(), pool.begin() + c.off, pool.begin() + c.off + c.cnt);
+            c.off = dst_off;
+            next_nodes.push_back(c);
         }
-        nodes = std::move(next_nodes);
+        nodes.swap(next_nodes);
+        pool.swap(next_pool);
     }
 
     std::vector<size_t> kept;
     kept.reserve(nodes.size());
     for (const auto& n : nodes) {
-        if (n.idxs.empty()) continue;
-        size_t best = n.idxs[0];
-        for (size_t idx : n.idxs) {
-            if (in[idx].score > in[best].score) {
+        if (n.cnt == 0u) continue;
+        size_t best = pool[n.off];
+        uint16_t best_sc = in[best].score;
+        const uint32_t end = n.off + n.cnt;
+        for (uint32_t p = n.off + 1u; p < end; ++p) {
+            const size_t idx = pool[p];
+            if (in[idx].score > best_sc) {
                 best = idx;
+                best_sc = in[idx].score;
             }
         }
         kept.push_back(best);
@@ -668,17 +742,19 @@ std::vector<KeypointRecord> distributeOctTree(
 
     std::vector<size_t> kept;
     kept.reserve(max_features);
+    double scale = 1.0;
     for (size_t L = 0; L < n_levels; ++L) {
-        if (buckets[L].empty() || alloc[L] == 0) continue;
-        const double scale = std::pow(vslam_cfg::PYR_SCALE_FACTOR, static_cast<double>(L));
-        float lw = std::max(1.0f, static_cast<float>(std::llround(static_cast<double>(width) / scale)));
-        float lh = std::max(1.0f, static_cast<float>(std::llround(static_cast<double>(height) / scale)));
-        for (size_t idx : buckets[L]) {
-            lw = std::max(lw, in[idx].x + 1.0f);
-            lh = std::max(lh, in[idx].y + 1.0f);
+        if (!buckets[L].empty() && alloc[L] != 0) {
+            float lw = std::max(1.0f, static_cast<float>(std::llround(static_cast<double>(width) / scale)));
+            float lh = std::max(1.0f, static_cast<float>(std::llround(static_cast<double>(height) / scale)));
+            for (size_t idx : buckets[L]) {
+                lw = std::max(lw, in[idx].x + 1.0f);
+                lh = std::max(lh, in[idx].y + 1.0f);
+            }
+            std::vector<size_t> lvl_kept = distributeOctTreeLevelIndices(in, buckets[L], lw, lh, alloc[L]);
+            kept.insert(kept.end(), lvl_kept.begin(), lvl_kept.end());
         }
-        std::vector<size_t> lvl_kept = distributeOctTreeLevelIndices(in, buckets[L], lw, lh, alloc[L]);
-        kept.insert(kept.end(), lvl_kept.begin(), lvl_kept.end());
+        scale *= vslam_cfg::PYR_SCALE_FACTOR;
     }
 
     std::sort(kept.begin(), kept.end());
@@ -707,26 +783,57 @@ void applySparseHarrisRescore(
         return static_cast<int>(gray[static_cast<size_t>(cy) * static_cast<size_t>(W) + static_cast<size_t>(cx)]);
     };
 
-    for (auto& kp : keypoints) {
-        const double sc = std::pow(vslam_cfg::PYR_SCALE_FACTOR, static_cast<double>(kp.level));
-        const int cx = static_cast<int>(std::llround(static_cast<double>(kp.x) * sc));
-        const int cy = static_cast<int>(std::llround(static_cast<double>(kp.y) * sc));
-        const int s  = std::max(1, static_cast<int>(std::llround(sc)));
+    double sc_lut[8];
+    int    step_lut[8];
+    sc_lut[0] = 1.0;
+    step_lut[0] = 1;
+    for (int l = 1; l < 8; ++l) {
+        sc_lut[l]   = sc_lut[l - 1] * vslam_cfg::PYR_SCALE_FACTOR;
+        step_lut[l] = std::max(1, static_cast<int>(std::llround(sc_lut[l])));
+    }
 
-        double sxx = 0.0, syy = 0.0, sxy = 0.0;
-        for (int ky = -2; ky <= 2; ++ky) {
-            const int py = cy + ky * s;
-            for (int kx = -2; kx <= 2; ++kx) {
-                const int px = cx + kx * s;
-                const double ix = static_cast<double>(pxAt(py, px + s) - pxAt(py, px - s));
-                const double iy = static_cast<double>(pxAt(py + s, px) - pxAt(py - s, px));
-                sxx += ix * ix;
-                syy += iy * iy;
-                sxy += ix * iy;
+    for (auto& kp : keypoints) {
+        const uint8_t lvl = kp.level & 0x7u;
+        const double sc = sc_lut[lvl];
+        const int s     = step_lut[lvl];
+        const int cx    = static_cast<int>(std::llround(static_cast<double>(kp.x) * sc));
+        const int cy    = static_cast<int>(std::llround(static_cast<double>(kp.y) * sc));
+
+        int64_t sxx = 0, syy = 0, sxy = 0;
+        const int span = 3 * s;
+        if (cx >= span && cx < W - span && cy >= span && cy < H - span) {
+            const int stride = W * s;
+            const uint8_t* row_ptr = gray + static_cast<size_t>(cy - 2 * s) * static_cast<size_t>(W) + static_cast<size_t>(cx - 2 * s);
+            for (int ky = 0; ky < 5; ++ky) {
+                const uint8_t* p = row_ptr;
+                for (int kx = 0; kx < 5; ++kx) {
+                    const int64_t ix = static_cast<int64_t>(p[s]) - static_cast<int64_t>(p[-s]);
+                    const int64_t iy = static_cast<int64_t>(p[stride]) - static_cast<int64_t>(p[-stride]);
+                    sxx += ix * ix;
+                    syy += iy * iy;
+                    sxy += ix * iy;
+                    p += s;
+                }
+                row_ptr += stride;
+            }
+        } else {
+            for (int ky = -2; ky <= 2; ++ky) {
+                const int py = cy + ky * s;
+                for (int kx = -2; kx <= 2; ++kx) {
+                    const int px = cx + kx * s;
+                    const int64_t ix = static_cast<int64_t>(pxAt(py, px + s)) - static_cast<int64_t>(pxAt(py, px - s));
+                    const int64_t iy = static_cast<int64_t>(pxAt(py + s, px)) - static_cast<int64_t>(pxAt(py - s, px));
+                    sxx += ix * ix;
+                    syy += iy * iy;
+                    sxy += ix * iy;
+                }
             }
         }
-        const double tr   = sxx + syy;
-        const double det  = sxx * syy - sxy * sxy;
+        const double dxx  = static_cast<double>(sxx);
+        const double dyy  = static_cast<double>(syy);
+        const double dxy  = static_cast<double>(sxy);
+        const double tr   = dxx + dyy;
+        const double det  = dxx * dyy - dxy * dxy;
         const double resp = det - 0.04 * tr * tr;
         if (resp <= 0.0) {
             kp.score = 0u;
@@ -1051,11 +1158,14 @@ void FpgaVslamDriver::resetDma(IMmio& dma, const char* name) {
     dma.write32(vslam_pl::DMA_MM2S_DMACR, vslam_pl::DMA_CR_RESET);
     dma.write32(vslam_pl::DMA_S2MM_DMACR, vslam_pl::DMA_CR_RESET);
     const auto t0 = clock::now();
+    uint32_t spins = 0u;
     while ((dma.read32(vslam_pl::DMA_MM2S_DMACR) & vslam_pl::DMA_CR_RESET) ||
            (dma.read32(vslam_pl::DMA_S2MM_DMACR) & vslam_pl::DMA_CR_RESET)) {
-        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(clock::now() - t0).count();
-        if (ms > static_cast<long>(timeout_ms_)) {
-            throw std::runtime_error(std::string(name) + ": DMA reset timeout");
+        if ((++spins & 0xFFu) == 0u) {
+            const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(clock::now() - t0).count();
+            if (ms > static_cast<long>(timeout_ms_)) {
+                throw std::runtime_error(std::string(name) + ": DMA reset timeout");
+            }
         }
     }
     dma.write32(vslam_pl::DMA_MM2S_DMASR, vslam_pl::DMA_SR_IOC_IRQ | vslam_pl::DMA_SR_ERR_IRQ);
@@ -1148,6 +1258,7 @@ void FpgaVslamDriver::startMm2s(IMmio& dma, const DmaSlice& src, uint32_t nbytes
 void FpgaVslamDriver::waitMm2s(IMmio& dma, const char* name) {
     using clock = std::chrono::steady_clock;
     const auto t0 = clock::now();
+    uint32_t spins = 0u;
     while (true) {
         const uint32_t sr = dma.read32(vslam_pl::DMA_MM2S_DMASR);
         if (sr & vslam_pl::DMA_SR_ERR_MASK) {
@@ -1158,9 +1269,11 @@ void FpgaVslamDriver::waitMm2s(IMmio& dma, const char* name) {
         if (sr & vslam_pl::DMA_SR_IOC_IRQ) {
             return;
         }
-        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(clock::now() - t0).count();
-        if (ms > static_cast<long>(timeout_ms_)) {
-            throw std::runtime_error(std::string(name) + " MM2S timeout");
+        if ((++spins & 0xFFu) == 0u) {
+            const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(clock::now() - t0).count();
+            if (ms > static_cast<long>(timeout_ms_)) {
+                throw std::runtime_error(std::string(name) + " MM2S timeout");
+            }
         }
     }
 }
@@ -1168,6 +1281,7 @@ void FpgaVslamDriver::waitMm2s(IMmio& dma, const char* name) {
 uint32_t FpgaVslamDriver::waitS2mm(IMmio& dma, const char* name) {
     using clock = std::chrono::steady_clock;
     const auto t0 = clock::now();
+    uint32_t spins = 0u;
     while (true) {
         const uint32_t sr = dma.read32(vslam_pl::DMA_S2MM_DMASR);
         if (sr & vslam_pl::DMA_SR_ERR_MASK) {
@@ -1179,9 +1293,11 @@ uint32_t FpgaVslamDriver::waitS2mm(IMmio& dma, const char* name) {
             dmaMemoryBarrier();
             return dma.read32(vslam_pl::DMA_S2MM_LENGTH);
         }
-        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(clock::now() - t0).count();
-        if (ms > static_cast<long>(timeout_ms_)) {
-            throw std::runtime_error(std::string(name) + " S2MM timeout");
+        if ((++spins & 0xFFu) == 0u) {
+            const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(clock::now() - t0).count();
+            if (ms > static_cast<long>(timeout_ms_)) {
+                throw std::runtime_error(std::string(name) + " S2MM timeout");
+            }
         }
     }
 }
@@ -1250,15 +1366,18 @@ FramePacket FpgaVslamDriver::extractFrame(
         waitMm2s(*dma0_, "axi_dma_0");
         rx_bytes = waitS2mm(*dma0_, "axi_dma_0");
         const auto t0 = std::chrono::steady_clock::now();
+        uint32_t spins = 0u;
         while (true) {
             const uint32_t ctrl = pl_->read32(vslam_pl::EXT_REG_CTRL);
             if ((ctrl & vslam_pl::EXT_STAT_DONE) && !(ctrl & vslam_pl::EXT_STAT_BUSY)) {
                 break;
             }
-            const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                std::chrono::steady_clock::now() - t0).count();
-            if (ms > static_cast<long>(timeout_ms_)) {
-                throw std::runtime_error("Extractor done timeout");
+            if ((++spins & 0xFFu) == 0u) {
+                const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                    std::chrono::steady_clock::now() - t0).count();
+                if (ms > static_cast<long>(timeout_ms_)) {
+                    throw std::runtime_error("Extractor done timeout");
+                }
             }
         }
     } catch (...) {
@@ -1277,9 +1396,19 @@ FramePacket FpgaVslamDriver::extractFrame(
     const uint32_t n_pixels = pl_->read32(vslam_pl::EXT_REG_N_PIXELS);
     const uint32_t err_stat = pl_->read32(vslam_pl::EXT_REG_ERR_STAT);
 
+    if (rx_bytes > slice_buf_a_.size) {
+        throw std::runtime_error("extractFrame: rx_bytes exceeds Buffer-A slice");
+    }
+    if (stage_buf_a_.size() < rx_bytes) {
+        stage_buf_a_.resize(rx_bytes);
+    }
+    if (rx_bytes > 0u) {
+        std::memcpy(stage_buf_a_.data(), slice_buf_a_.ptr, rx_bytes);
+    }
+
     FramePacket pkt;
     std::string parse_err;
-    if (!parseBufferA(slice_buf_a_.ptr, rx_bytes, pkt, &parse_err)) {
+    if (!parseBufferA(stage_buf_a_.data(), rx_bytes, pkt, &parse_err)) {
         throw std::runtime_error("extractFrame parseBufferA failed: " + parse_err);
     }
 
@@ -1321,9 +1450,13 @@ std::vector<MatchResult> FpgaVslamDriver::matchJob(
         throw std::runtime_error("matchJob: Buffer-B or match_out slice too small");
     }
 
+#if defined(__BYTE_ORDER__) && (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
+    std::memcpy(slice_buf_b_.ptr, job.stream_u64.data(), stream_bytes);
+#else
     for (size_t i = 0; i < job.stream_u64.size(); ++i) {
         writeLe64(slice_buf_b_.ptr + 8 * i, job.stream_u64[i]);
     }
+#endif
 
     const uint32_t flags = (job.one_to_one ? vslam_pl::MAT_FLAG_ONE2ONE : 0u)
                          | (job.check_orient ? vslam_pl::MAT_FLAG_ORIENT : 0u);
@@ -1342,15 +1475,18 @@ std::vector<MatchResult> FpgaVslamDriver::matchJob(
         waitMm2s(*dma1_, "axi_dma_1");
         rx_bytes = waitS2mm(*dma1_, "axi_dma_1");
         const auto t0 = std::chrono::steady_clock::now();
+        uint32_t spins = 0u;
         while (true) {
             const uint32_t ctrl = pl_->read32(vslam_pl::MAT_REG_CTRL);
             if ((ctrl & vslam_pl::MAT_STAT_DONE) && !(ctrl & vslam_pl::MAT_STAT_BUSY)) {
                 break;
             }
-            const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                std::chrono::steady_clock::now() - t0).count();
-            if (ms > static_cast<long>(timeout_ms_)) {
-                throw std::runtime_error("Matcher done timeout");
+            if ((++spins & 0xFFu) == 0u) {
+                const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                    std::chrono::steady_clock::now() - t0).count();
+                if (ms > static_cast<long>(timeout_ms_)) {
+                    throw std::runtime_error("Matcher done timeout");
+                }
             }
         }
     } catch (...) {
@@ -1374,9 +1510,18 @@ std::vector<MatchResult> FpgaVslamDriver::matchJob(
     const uint32_t n_matches = pl_->read32(vslam_pl::MAT_REG_N_MATCHES);
     const bool cfg_clamp = (pl_->read32(vslam_pl::MAT_REG_CTRL) & vslam_pl::MAT_STAT_CFG_CLAMP) != 0;
 
+    if (stage_match_.size() < job.n_query) {
+        stage_match_.resize(job.n_query);
+    }
+    std::memcpy(stage_match_.data(), slice_match_.ptr, out_bytes);
+
     std::vector<MatchResult> res(job.n_query);
     for (uint32_t i = 0; i < job.n_query; ++i) {
-        const uint32_t w = readLe32(slice_match_.ptr + 4u * i);
+#if defined(__BYTE_ORDER__) && (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
+        const uint32_t w = stage_match_[i];
+#else
+        const uint32_t w = readLe32(reinterpret_cast<const uint8_t*>(&stage_match_[i]));
+#endif
         const uint16_t raw_idx = static_cast<uint16_t>(w & 0xFFFFu);
         const uint16_t dist    = static_cast<uint16_t>((w >> 16) & 0xFFFFu);
         int32_t tidx = (raw_idx == 0xFFFFu) ? -1 : static_cast<int32_t>(raw_idx);

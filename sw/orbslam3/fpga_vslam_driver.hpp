@@ -338,6 +338,9 @@ private:
     DmaSlice slice_buf_b_{};
     DmaSlice slice_match_{};
 
+    std::vector<uint8_t>  stage_buf_a_;
+    std::vector<uint32_t> stage_match_;
+
     std::mutex dma0_mtx_;
     std::mutex dma1_mtx_;
 };

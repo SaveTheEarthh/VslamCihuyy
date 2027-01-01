@@ -66,8 +66,14 @@ fi
 
 cd "${WS_DIR}/ORB_SLAM3"
 
-echo "[4/5] Patching CMakeLists for ARM64 (-march=native -> -O3, C++14)..."
-find . -name 'CMakeLists.txt' -print0 | xargs -0 sed -i 's/-march=native/-O3/g'
+ARCH="$(uname -m)"
+if [[ "$ARCH" == "aarch64" ]]; then
+    echo "[4/5] Patching CMakeLists for ARM64 Cortex-A53 (-march=native -> -O3 -mcpu=cortex-a53, C++14)..."
+    find . -name 'CMakeLists.txt' -print0 | xargs -0 sed -i 's/-march=native/-O3 -mcpu=cortex-a53/g'
+else
+    echo "[4/5] Patching CMakeLists for ${ARCH} (-O3 -march=native, C++14)..."
+    find . -name 'CMakeLists.txt' -print0 | xargs -0 sed -i 's/-march=native/-O3 -march=native/g'
+fi
 find . -name 'CMakeLists.txt' -print0 | xargs -0 sed -i 's/-std=c++11/-std=c++14/g'
 
 echo "[5/5] Building ORB_SLAM3 (jobs=${JOBS}, local Pangolin=${PREFIX_DIR})..."

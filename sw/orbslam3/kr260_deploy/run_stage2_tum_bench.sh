@@ -19,6 +19,7 @@ YAML_CFG="${YAML_CFG:-${REPO_ROOT}/sw/orbslam3/kr260_tum_fr1.yaml}"
 OUT_DIR="${OUT_DIR:-${REPO_ROOT}/sw/host/results/tum_fr1_xyz}"
 JOBS="${JOBS:-1}"
 DO_BUILD="${DO_BUILD:-1}"
+USE_VIEWER="${USE_VIEWER:-0}"
 
 if [[ ! -d "${TUM_DIR}" ]]; then
     echo "ERROR: TUM dataset directory not found at ${TUM_DIR}" >&2
@@ -29,8 +30,12 @@ VOC_FILE="${ORBSLAM3_DIR}/Vocabulary/ORBvoc.txt"
 MONO_BIN="${ORBSLAM3_DIR}/Examples/Monocular/mono_tum_kr260"
 
 RUN_WRAP=()
-if [[ -z "${DISPLAY:-}" ]] && command -v xvfb-run >/dev/null 2>&1; then
-    RUN_WRAP=(xvfb-run -a)
+MONO_ARGS=()
+if [[ "${USE_VIEWER}" == "1" ]]; then
+    MONO_ARGS+=(--viewer)
+    if [[ -z "${DISPLAY:-}" ]] && command -v xvfb-run >/dev/null 2>&1; then
+        RUN_WRAP=(xvfb-run -a)
+    fi
 fi
 
 if [[ "${DO_BUILD}" == "1" ]]; then
@@ -60,7 +65,7 @@ echo "[3/5] Running ORB_SLAM3 CPU-only baseline (VSLAM_USE_FPGA=0)..."
 (
     cd "${OUT_DIR}"
     rm -f KeyFrameTrajectory.txt CameraTrajectory.txt
-    VSLAM_USE_FPGA=0 "${RUN_WRAP[@]}" "${MONO_BIN}" "${VOC_FILE}" "${YAML_CFG}" "${TUM_DIR}"
+    VSLAM_USE_FPGA=0 "${RUN_WRAP[@]}" "${MONO_BIN}" "${VOC_FILE}" "${YAML_CFG}" "${TUM_DIR}" "${MONO_ARGS[@]}"
     if [[ -f CameraTrajectory.txt ]]; then
         cp -f CameraTrajectory.txt "${OUT_DIR}/orbslam3_cpu_traj.txt"
     elif [[ -f KeyFrameTrajectory.txt ]]; then
@@ -88,7 +93,7 @@ sudo bash -c "
     done
     sudo "${FPGA_ENV[@]}" \
         LD_LIBRARY_PATH="${LOCAL_PREFIX}/lib:${LD_LIBRARY_PATH:-}" \
-        "${RUN_WRAP[@]}" "${MONO_BIN}" "${VOC_FILE}" "${YAML_CFG}" "${TUM_DIR}"
+        "${RUN_WRAP[@]}" "${MONO_BIN}" "${VOC_FILE}" "${YAML_CFG}" "${TUM_DIR}" "${MONO_ARGS[@]}"
     if [[ -f CameraTrajectory.txt ]]; then
         cp -f CameraTrajectory.txt "${OUT_DIR}/orbslam3_fpga_traj.txt"
     elif [[ -f KeyFrameTrajectory.txt ]]; then

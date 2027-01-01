@@ -1,7 +1,7 @@
 CXX      := g++
 CC       := gcc
-CXXFLAGS := -O2 -std=c++17 -Wall -Wextra -I. -I../../hw/matcher/hls -I../../hw/matcher/model
-CFLAGS   := -O2 -std=c99 -Wall -Wextra -I../../hw/matcher/hls -I../../hw/matcher/model
+CXXFLAGS := -O3 -std=c++17 -Wall -Wextra -I. -I../../hw/matcher/hls -I../../hw/matcher/model
+CFLAGS   := -O3 -std=c99 -Wall -Wextra -I../../hw/matcher/hls -I../../hw/matcher/model
 
 BUILD_DIR := ../../build
 BIN       := $(BUILD_DIR)/test_cpp_driver

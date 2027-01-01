@@ -169,13 +169,19 @@ inline int fpgaExtractToOrbSlam3(
     }
 
     out_descs.create(static_cast<int>(n), 32, CV_8U);
+    float scale_lut[8];
+    scale_lut[0] = 1.0f;
+    for (int l = 1; l < 8; ++l) {
+        scale_lut[l] = static_cast<float>(scale_lut[l - 1] * vslam_cfg::PYR_SCALE_FACTOR);
+    }
+    const float s_avg = 0.5f * (sx + sy);
     for (size_t i = 0; i < n; ++i) {
         const KeypointRecord& r = kept[i];
-        const float scale = static_cast<float>(std::pow(vslam_cfg::PYR_SCALE_FACTOR, static_cast<double>(r.level)));
+        const float scale = scale_lut[r.level & 0x7u];
         cv::KeyPoint kp;
         kp.pt.x     = r.x * scale * sx;
         kp.pt.y     = r.y * scale * sy;
-        kp.size     = 31.0f * scale * (0.5f * (sx + sy));
+        kp.size     = 31.0f * scale * s_avg;
         kp.angle    = angleDegFromU16(r.angle_u16);
         kp.response = static_cast<float>(r.score);
         kp.octave   = static_cast<int>(r.level);

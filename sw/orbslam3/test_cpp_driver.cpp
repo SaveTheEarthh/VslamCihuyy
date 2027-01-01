@@ -1036,6 +1036,203 @@ void test11SparseHarrisRescore() {
               << kps[1].score << ")\n";
 }
 
+// ---- Test 12: Tier 1 Optimized OctTree / Harris Bit-Exact Parity & Burst DMA ----
+void test12Tier1ParityAndBurst() {
+    struct RefNode {
+        float x0, x1, y0, y1;
+        std::vector<size_t> idxs;
+    };
+    auto refOctLevel = [](const std::vector<vslam_ps::KeypointRecord>& in,
+                          const std::vector<size_t>& level_indices,
+                          float box_w, float box_h, size_t max_features) -> std::vector<size_t> {
+        if (max_features == 0 || level_indices.size() <= max_features) return level_indices;
+        const int n_ini = std::max(1, static_cast<int>(std::llround(
+            static_cast<double>(box_w) / static_cast<double>(std::max(1.0f, box_h)))));
+        const float h_step = box_w / static_cast<float>(n_ini);
+        std::vector<RefNode> nodes;
+        for (int i = 0; i < n_ini; ++i) {
+            const float x0 = static_cast<float>(i) * h_step;
+            const float x1 = static_cast<float>(i + 1) * h_step;
+            RefNode node{x0, x1, 0.0f, box_h, {}};
+            for (size_t idx : level_indices) {
+                const float x = in[idx].x;
+                if ((x >= x0 && x < x1) || (i == n_ini - 1 && x <= x1)) node.idxs.push_back(idx);
+            }
+            if (!node.idxs.empty()) nodes.push_back(std::move(node));
+        }
+        while (nodes.size() < max_features) {
+            std::vector<size_t> splittable;
+            for (size_t i = 0; i < nodes.size(); ++i)
+                if (nodes[i].idxs.size() > 1) splittable.push_back(i);
+            if (splittable.empty()) break;
+            std::sort(splittable.begin(), splittable.end(), [&](size_t a, size_t b) {
+                return nodes[a].idxs.size() > nodes[b].idxs.size();
+            });
+            size_t budget = max_features - nodes.size();
+            std::vector<bool> split_mark(nodes.size(), false);
+            std::vector<RefNode> new_nodes;
+            for (size_t ni : splittable) {
+                if (budget == 0) break;
+                const RefNode& n = nodes[ni];
+                const float xm = 0.5f * (n.x0 + n.x1), ym = 0.5f * (n.y0 + n.y1);
+                std::array<std::vector<size_t>, 4> quads;
+                for (size_t idx : n.idxs) {
+                    const auto& kp = in[idx];
+                    quads[(kp.x < xm ? 0 : 1) + (kp.y < ym ? 0 : 2)].push_back(idx);
+                }
+                const float bx0[4] = {n.x0, xm, n.x0, xm}, bx1[4] = {xm, n.x1, xm, n.x1};
+                const float by0[4] = {n.y0, n.y0, ym, ym}, by1[4] = {ym, ym, n.y1, n.y1};
+                std::vector<RefNode> children;
+                for (int q = 0; q < 4; ++q)
+                    if (!quads[q].empty()) children.push_back(RefNode{bx0[q], bx1[q], by0[q], by1[q], std::move(quads[q])});
+                if (children.size() > 1) {
+                    split_mark[ni] = true;
+                    budget = (budget >= (children.size() - 1)) ? (budget - (children.size() - 1)) : 0;
+                    for (auto& c : children) new_nodes.push_back(std::move(c));
+                }
+            }
+            if (new_nodes.empty()) break;
+            std::vector<RefNode> next_nodes;
+            for (size_t i = 0; i < nodes.size(); ++i)
+                if (!split_mark[i]) next_nodes.push_back(std::move(nodes[i]));
+            for (auto& c : new_nodes) next_nodes.push_back(std::move(c));
+            nodes = std::move(next_nodes);
+        }
+        std::vector<size_t> kept;
+        for (const auto& n : nodes) {
+            if (n.idxs.empty()) continue;
+            size_t best = n.idxs[0];
+            for (size_t idx : n.idxs)
+                if (in[idx].score > in[best].score) best = idx;
+            kept.push_back(best);
+        }
+        if (kept.size() > max_features) {
+            std::sort(kept.begin(), kept.end(), [&](size_t a, size_t b) { return in[a].score > in[b].score; });
+            kept.resize(max_features);
+        }
+        return kept;
+    };
+
+    constexpr uint16_t W = 640u, H = 480u;
+    std::vector<uint8_t> gray(static_cast<size_t>(W) * H);
+    for (int y = 0; y < H; ++y)
+        for (int x = 0; x < W; ++x)
+            gray[static_cast<size_t>(y) * W + x] = static_cast<uint8_t>(((x * 7 + y * 13) ^ ((x / 8 + y / 8) * 37)) & 0xFF);
+
+    std::vector<vslam_ps::KeypointRecord> kps;
+    kps.reserve(4500u);
+    uint32_t rng = 0x12345678u;
+    auto nextU = [&]() { rng = rng * 1664525u + 1013904223u; return rng; };
+    for (size_t i = 0; i < 4500u; ++i) {
+        const uint8_t lvl = static_cast<uint8_t>((i % 10 < 4) ? 0 : (i % 10 < 7) ? 1 : (i % 10 < 9) ? 2 : 3);
+        const double sc = std::pow(vslam_cfg::PYR_SCALE_FACTOR, static_cast<double>(lvl));
+        const int lw = static_cast<int>(std::llround(W / sc));
+        const int lh = static_cast<int>(std::llround(H / sc));
+        vslam_ps::KeypointRecord r;
+        r.level = lvl;
+        r.x = static_cast<float>((i < 8u) ? (i & 1u ? lw - 2 : 1) : ((nextU() % static_cast<uint32_t>(lw - 4)) + 2));
+        r.y = static_cast<float>((i < 8u) ? (i & 2u ? lh - 2 : 1) : ((nextU() % static_cast<uint32_t>(lh - 4)) + 2));
+        r.score = static_cast<uint16_t>((nextU() % 500) + 1);
+        r.angle_u16 = static_cast<uint16_t>(nextU() & 0xFFFFu);
+        r.valid = true;
+        kps.push_back(r);
+    }
+
+    // 1. Harris parity (interior + border keypoints)
+    auto h_opt = kps;
+    auto h_ref = kps;
+    vslam_ps::applySparseHarrisRescore(gray.data(), W, H, h_opt);
+    auto pxAt = [&](int y, int x) -> int {
+        const int cy = std::max(0, std::min(static_cast<int>(H) - 1, y));
+        const int cx = std::max(0, std::min(static_cast<int>(W) - 1, x));
+        return static_cast<int>(gray[static_cast<size_t>(cy) * W + static_cast<size_t>(cx)]);
+    };
+    for (auto& kp : h_ref) {
+        const double sc = std::pow(vslam_cfg::PYR_SCALE_FACTOR, static_cast<double>(kp.level));
+        const int cx = static_cast<int>(std::llround(static_cast<double>(kp.x) * sc));
+        const int cy = static_cast<int>(std::llround(static_cast<double>(kp.y) * sc));
+        const int s = std::max(1, static_cast<int>(std::llround(sc)));
+        double sxx = 0.0, syy = 0.0, sxy = 0.0;
+        for (int ky = -2; ky <= 2; ++ky)
+            for (int kx = -2; kx <= 2; ++kx) {
+                const double ix = static_cast<double>(pxAt(cy + ky * s, cx + kx * s + s) - pxAt(cy + ky * s, cx + kx * s - s));
+                const double iy = static_cast<double>(pxAt(cy + ky * s + s, cx + kx * s) - pxAt(cy + ky * s - s, cx + kx * s));
+                sxx += ix * ix; syy += iy * iy; sxy += ix * iy;
+            }
+        const double tr = sxx + syy, det = sxx * syy - sxy * sxy, resp = det - 0.04 * tr * tr;
+        kp.score = (resp <= 0.0) ? 0u : static_cast<uint16_t>(std::max<long long>(1LL, std::min<long long>(65535LL, std::llround(std::log1p(resp) * 2000.0))));
+    }
+    for (size_t i = 0; i < h_opt.size(); ++i) assert(h_opt[i].score == h_ref[i].score);
+
+    // 2. OctTree parity across all 4 levels (using exact same per-level quotas)
+    const auto oct_opt = vslam_ps::distributeOctTree(kps, W, H, 1200u);
+    std::vector<std::vector<size_t>> buckets(vslam_cfg::PYR_LEVELS);
+    for (size_t i = 0; i < kps.size(); ++i) buckets[kps[i].level].push_back(i);
+    const double factor = 1.0 / vslam_cfg::PYR_SCALE_FACTOR;
+    const double denom = 1.0 - std::pow(factor, static_cast<double>(vslam_cfg::PYR_LEVELS));
+    double n_des = 1200.0 * (1.0 - factor) / denom;
+    size_t assigned = 0;
+    std::vector<size_t> quota(vslam_cfg::PYR_LEVELS, 0u), ref_kept;
+    for (size_t L = 0; L + 1 < static_cast<size_t>(vslam_cfg::PYR_LEVELS); ++L) {
+        quota[L] = std::min(static_cast<size_t>(std::llround(n_des)), 1200u - assigned);
+        assigned += quota[L]; n_des *= factor;
+    }
+    quota[vslam_cfg::PYR_LEVELS - 1] = 1200u - assigned;
+    for (size_t L = 0; L < static_cast<size_t>(vslam_cfg::PYR_LEVELS); ++L) {
+        const double sc = std::pow(vslam_cfg::PYR_SCALE_FACTOR, static_cast<double>(L));
+        float lw = std::max(1.0f, static_cast<float>(std::llround(W / sc)));
+        float lh = std::max(1.0f, static_cast<float>(std::llround(H / sc)));
+        for (size_t idx : buckets[L]) { lw = std::max(lw, kps[idx].x + 1.0f); lh = std::max(lh, kps[idx].y + 1.0f); }
+        auto lk = refOctLevel(kps, buckets[L], lw, lh, quota[L]);
+        ref_kept.insert(ref_kept.end(), lk.begin(), lk.end());
+    }
+    std::sort(ref_kept.begin(), ref_kept.end());
+    assert(oct_opt.size() == ref_kept.size());
+    for (size_t i = 0; i < oct_opt.size(); ++i) {
+        assert(oct_opt[i].x == kps[ref_kept[i]].x && oct_opt[i].y == kps[ref_kept[i]].y &&
+               oct_opt[i].level == kps[ref_kept[i]].level && oct_opt[i].score == kps[ref_kept[i]].score &&
+               oct_opt[i].angle_u16 == kps[ref_kept[i]].angle_u16);
+    }
+
+    // 3. Burst staging round-trip via FakeMmio extractFrame + matchJob (2 calls exercising buffer reuse)
+    vslam_ps::FramePacket syn_pkt;
+    syn_pkt.header.frame_id = 77u;
+    syn_pkt.header.width = 64u;
+    syn_pkt.header.height = 64u;
+    syn_pkt.keypoints.assign(kps.begin(), kps.begin() + 16);
+    const auto syn_buf_a = vslam_ps::serializeBufferA(syn_pkt);
+    std::vector<uint8_t> syn_match(8u, 0u);
+    const uint32_t m0 = (5u << 16) | 0u;
+    const uint32_t m1 = (511u << 16) | 0xFFFFu;
+    std::memcpy(syn_match.data() + 0, &m0, 4u);
+    std::memcpy(syn_match.data() + 4, &m1, 4u);
+
+    std::vector<WriteOp> log;
+    auto dma_mem = std::make_unique<HeapDmaBuf>(4u * 1024u * 1024u, 0x10000000ULL);
+    HeapDmaBuf* dma_raw = dma_mem.get();
+    auto pl = std::make_unique<FakeMmio>("pl", &log, dma_raw, nullptr, std::vector<uint8_t>{}, std::vector<uint8_t>{});
+    FakeMmio* pl_raw = pl.get();
+    pl_raw->regs[vslam_pl::EXT_REG_IMG_DIM] = (64u << 16) | 64u;
+    auto dma0 = std::make_unique<FakeMmio>("dma0", &log, dma_raw, pl_raw, syn_buf_a, std::vector<uint8_t>{});
+    auto dma1 = std::make_unique<FakeMmio>("dma1", &log, dma_raw, pl_raw, std::vector<uint8_t>{}, syn_match);
+    vslam_ps::FpgaVslamDriver drv(std::move(pl), std::move(dma0), std::move(dma1), std::move(dma_mem), true, 1000u);
+    std::vector<uint8_t> img64(64u * 64u, 128u);
+    const auto p1 = drv.extractFrame(img64.data(), 64u, 64u, 77u);
+    const auto p2 = drv.extractFrame(img64.data(), 64u, 64u, 77u);
+    assert(p1.keypoints.size() == 16u && p2.keypoints.size() == 16u);
+    std::vector<vslam_ps::MatcherFeature> tf(2), qf(2);
+    tf[0].x = 10; tf[0].y = 10; tf[1].x = 20; tf[1].y = 20;
+    qf[0].x = 10; qf[0].y = 10; qf[1].x = 20; qf[1].y = 20;
+    vslam_ps::MatcherGridConfig mg; mg.img_w = 64u; mg.img_h = 64u;
+    const auto job = vslam_ps::packMatcherJob(tf, qf, mg);
+    const auto r1 = drv.matchJob(job, false);
+    const auto r2 = drv.matchJob(job, false);
+    assert(r1.size() == 2u && r1[0].train_idx == 0 && r1[0].dist == 5u && r1[1].train_idx == -1);
+    assert(r2.size() == 2u && r2[0].train_idx == 0 && r2[0].dist == 5u && r2[1].train_idx == -1);
+
+    std::cout << "[PASS] Test 12: Tier 1 flat OctTree & integer Harris bit-exact parity (4500 kps) + burst DMA reuse\n";
+}
+
 }  // namespace
 
 int main() {
@@ -1051,6 +1248,7 @@ int main() {
         test9PerLevelScaledOctTree();
         test10FixesAndAbortRace();
         test11SparseHarrisRescore();
+        test12Tier1ParityAndBurst();
     } catch (const std::exception& e) {
         std::cerr << "EXCEPTION: " << e.what() << "\nCPP_DRIVER_TEST: FAIL\n";
         return 1;

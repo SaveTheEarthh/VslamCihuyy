@@ -15,8 +15,12 @@ if [[ ! -f "${ORBSLAM3_DIR}/lib/libORB_SLAM3.so" ]]; then
 fi
 
 OPENCV_FLAGS="$(pkg-config --cflags --libs opencv4 2>/dev/null || pkg-config --cflags --libs opencv)"
+OPT_FLAGS="-O3"
+if [[ "$(uname -m)" == "aarch64" ]]; then
+    OPT_FLAGS="-O3 -mcpu=cortex-a53"
+fi
 
-g++ -std=c++14 -O2 -Wall -Wextra \
+g++ -std=c++14 ${OPT_FLAGS} -Wall -Wextra \
     "${SRC}" -o "${OUT}" \
     -isystem "${ORBSLAM3_DIR}" \
     -isystem "${ORBSLAM3_DIR}/include" \
