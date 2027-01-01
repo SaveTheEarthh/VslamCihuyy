@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Reversibly patch upstream UZ-SLAMLab/ORB_SLAM3 to add KR260 FPGA & Option 1+ PS hooks.
+"""Reversibly patch upstream UZ-SLAMLab/ORB_SLAM3 to add KR260 FPGA, Option 1+ PS, & Tier 3A-Plus hooks.
 
 Runtime switches on the compiled ORB-SLAM3 binaries:
-  VSLAM_USE_FPGA=0   -> unmodified CPU ORB-SLAM3 (with Tier 1 + Option 1+ PS optimizations)
+  VSLAM_USE_FPGA=0   -> unmodified CPU ORB-SLAM3 (with Tier 1 + Option 1+ + Tier 3A-Plus optimizations)
   VSLAM_USE_FPGA=1   -> FPGA DMA0 extractor + DMA1 init matcher (via FpgaVslamDriver)
 
 Usage:
@@ -597,8 +597,37 @@ def _patch_key_frame_h(path: Path, check_only: bool) -> Tuple[str, str]:
 
 def _patch_key_frame_cc(path: Path, check_only: bool) -> Tuple[str, str]:
     txt = path.read_text(encoding="utf-8")
-    if "KR260_OPT1P_KEYFRAME_CC_BEGIN" in txt:
+    need_opt1p = "KR260_OPT1P_KEYFRAME_CC_BEGIN" not in txt
+    need_score_init = "KR260_KF_SCORE_INIT" not in txt
+    if not (need_opt1p or need_score_init):
         return "already_patched", str(path)
+
+    ctor_def_target = (
+        "        mnLoopQuery(0), mnLoopWords(0), mnRelocQuery(0), mnRelocWords(0), "
+        "mnMergeQuery(0), mnMergeWords(0), mnBAGlobalForKF(0),\n"
+    )
+    ctor_def_repl = (
+        "        /* KR260_KF_SCORE_INIT */ mnLoopQuery(0), mnLoopWords(0), mLoopScore(0.0f), "
+        "mnRelocQuery(0), mnRelocWords(0), mRelocScore(0.0f), mnMergeQuery(0), mnMergeWords(0), "
+        "mMergeScore(0.0f), mnBAGlobalForKF(0),\n"
+    )
+    ctor_frame_target = (
+        "    mnLoopQuery(0), mnLoopWords(0), mnRelocQuery(0), mnRelocWords(0), mnBAGlobalForKF(0), "
+        "mnPlaceRecognitionQuery(0), mnPlaceRecognitionWords(0), mPlaceRecognitionScore(0),\n"
+    )
+    ctor_frame_repl = (
+        "    /* KR260_KF_SCORE_INIT */ mnLoopQuery(0), mnLoopWords(0), mLoopScore(0.0f), "
+        "mnRelocQuery(0), mnRelocWords(0), mRelocScore(0.0f), mnMergeQuery(0), mnMergeWords(0), "
+        "mMergeScore(0.0f), mnBAGlobalForKF(0), mnPlaceRecognitionQuery(0), mnPlaceRecognitionWords(0), "
+        "mPlaceRecognitionScore(0),\n"
+    )
+    if need_score_init:
+        for label, target in [
+            ("kf_cc_ctor_def", ctor_def_target),
+            ("kf_cc_ctor_frame", ctor_frame_target),
+        ]:
+            if txt.count(target) != 1:
+                raise RuntimeError(f"Anchor '{label}' matched {txt.count(target)} times (expected 1) in {path}")
 
     get_mpm_target = (
         "vector<MapPoint*> KeyFrame::GetMapPointMatches()\n"
@@ -615,30 +644,114 @@ def _patch_key_frame_cc(path: Path, check_only: bool) -> Tuple[str, str]:
         "    return mbBad;\n"
         "}\n"
     )
-    for label, target in [
-        ("kf_cc_get_mpm", get_mpm_target),
-        ("kf_cc_bad_store", bad_store_target),
-        ("kf_cc_isbad", is_bad_target),
-    ]:
-        if txt.count(target) != 1:
-            raise RuntimeError(f"Anchor '{label}' matched {txt.count(target)} times (expected 1) in {path}")
+    if need_opt1p:
+        for label, target in [
+            ("kf_cc_get_mpm", get_mpm_target),
+            ("kf_cc_bad_store", bad_store_target),
+            ("kf_cc_isbad", is_bad_target),
+        ]:
+            if txt.count(target) != 1:
+                raise RuntimeError(f"Anchor '{label}' matched {txt.count(target)} times (expected 1) in {path}")
     if check_only:
         return "ready", str(path)
 
     _backup_once(path)
-    get_mpm_repl = (
-        get_mpm_target
-        + "\n// KR260_OPT1P_KEYFRAME_CC_BEGIN\n"
-        "void KeyFrame::CopyMapPointMatches(std::vector<MapPoint*> &out)\n"
-        "{\n"
-        "    unique_lock<mutex> lock(mMutexFeatures);\n"
-        "    out.assign(mvpMapPoints.begin(), mvpMapPoints.end());\n"
-        "}\n"
-        "// KR260_OPT1P_KEYFRAME_CC_END\n"
+    if need_score_init:
+        txt = _replace_once(txt, ctor_def_target, ctor_def_repl, "kf_cc_ctor_def", path)
+        txt = _replace_once(txt, ctor_frame_target, ctor_frame_repl, "kf_cc_ctor_frame", path)
+    if need_opt1p:
+        get_mpm_repl = (
+            get_mpm_target
+            + "\n// KR260_OPT1P_KEYFRAME_CC_BEGIN\n"
+            "void KeyFrame::CopyMapPointMatches(std::vector<MapPoint*> &out)\n"
+            "{\n"
+            "    unique_lock<mutex> lock(mMutexFeatures);\n"
+            "    out.assign(mvpMapPoints.begin(), mvpMapPoints.end());\n"
+            "}\n"
+            "// KR260_OPT1P_KEYFRAME_CC_END\n"
+        )
+        txt = _replace_once(txt, get_mpm_target, get_mpm_repl, "kf_cc_get_mpm", path)
+        txt = _replace_once(txt, bad_store_target, "        mbBad.store(true, std::memory_order_release);\n", "kf_cc_bad_store", path)
+        txt = _replace_once(txt, is_bad_target, "#if 0\n" + is_bad_target + "#endif\n", "kf_cc_isbad", path)
+    path.write_text(txt, encoding="utf-8")
+    return "patched", str(path)
+
+
+def _patch_key_frame_db(path: Path, check_only: bool) -> Tuple[str, str]:
+    txt = path.read_text(encoding="utf-8")
+    if "KR260_KFDB_SCORE_GUARD" in txt:
+        return "already_patched", str(path)
+
+    reloc_reset_target = (
+        "                if(pKFi->mnRelocQuery!=F->mnId)\n"
+        "                {\n"
+        "                    pKFi->mnRelocWords=0;\n"
+        "                    pKFi->mnRelocQuery=F->mnId;\n"
+        "                    lKFsSharingWords.push_back(pKFi);\n"
+        "                }\n"
     )
-    txt = _replace_once(txt, get_mpm_target, get_mpm_repl, "kf_cc_get_mpm", path)
-    txt = _replace_once(txt, bad_store_target, "        mbBad.store(true, std::memory_order_release);\n", "kf_cc_bad_store", path)
-    txt = _replace_once(txt, is_bad_target, "#if 0\n" + is_bad_target + "#endif\n", "kf_cc_isbad", path)
+    reloc_reset_repl = (
+        "                if(pKFi->mnRelocQuery!=F->mnId)\n"
+        "                {\n"
+        "                    pKFi->mnRelocWords=0;\n"
+        "                    pKFi->mRelocScore=0.0f; // KR260_KFDB_SCORE_GUARD\n"
+        "                    pKFi->mnRelocQuery=F->mnId;\n"
+        "                    lKFsSharingWords.push_back(pKFi);\n"
+        "                }\n"
+    )
+    reloc_guard_target = (
+        "            if(pKF2->mnRelocQuery!=F->mnId)\n"
+        "                continue;\n"
+        "\n"
+        "            accScore+=pKF2->mRelocScore;\n"
+    )
+    reloc_guard_repl = (
+        "            if(pKF2->mnRelocQuery!=F->mnId || pKF2->mnRelocWords<=minCommonWords)\n"
+        "                continue;\n"
+        "\n"
+        "            accScore+=pKF2->mRelocScore;\n"
+    )
+    if txt.count(reloc_reset_target) != 1:
+        raise RuntimeError(f"Anchor 'kfdb_reloc_reset' matched {txt.count(reloc_reset_target)} times (expected 1) in {path}")
+    if txt.count(reloc_guard_target) != 1:
+        raise RuntimeError(f"Anchor 'kfdb_reloc_guard' matched {txt.count(reloc_guard_target)} times (expected 1) in {path}")
+    if check_only:
+        return "ready", str(path)
+
+    _backup_once(path)
+    txt = _replace_once(txt, reloc_reset_target, reloc_reset_repl, "kfdb_reloc_reset", path)
+    txt = _replace_once(txt, reloc_guard_target, reloc_guard_repl, "kfdb_reloc_guard", path)
+    path.write_text(txt, encoding="utf-8")
+    return "patched", str(path)
+
+
+def _patch_loop_closing(path: Path, check_only: bool) -> Tuple[str, str]:
+    txt = path.read_text(encoding="utf-8")
+    if "KR260_OPT_A_LC_GUARD_BEGIN" in txt:
+        return "already_patched", str(path)
+
+    lc_target = "                    if (bGoodLoop) {\n\n                        mvpLoopMapPoints = mvpLoopMPs;"
+    if txt.count(lc_target) != 1:
+        raise RuntimeError(f"Anchor 'lc_bgoodloop' matched {txt.count(lc_target)} times (expected 1) in {path}")
+    if check_only:
+        return "ready", str(path)
+
+    _backup_once(path)
+    lc_repl = (
+        "                    // KR260_OPT_A_LC_GUARD_BEGIN\n"
+        "                    if (bGoodLoop) {\n"
+        "                        const bool gbaBusy = isRunningGBA();\n"
+        "                        const bool inCooldown = (mLastLoopKFid != 0 &&\n"
+        "                                                 mpCurrentKF->mnId >= mLastLoopKFid &&\n"
+        "                                                 (mpCurrentKF->mnId - mLastLoopKFid) < 30UL);\n"
+        "                        if (gbaBusy || inCooldown) {\n"
+        "                            bGoodLoop = false;\n"
+        "                        }\n"
+        "                    }\n"
+        "                    // KR260_OPT_A_LC_GUARD_END\n\n"
+        + lc_target
+    )
+    txt = _replace_once(txt, lc_target, lc_repl, "lc_bgoodloop", path)
     path.write_text(txt, encoding="utf-8")
     return "patched", str(path)
 
@@ -1089,8 +1202,263 @@ def _patch_frame(frame_path: Path, check_only: bool) -> Tuple[str, str]:
     return "patched", str(frame_path)
 
 
+def _patch_optimizer(opt_path: Path, check_only: bool) -> Tuple[str, str]:
+    txt = opt_path.read_text(encoding="utf-8")
+    if "KR260_TIER3A_POSEOPT_BEGIN" in txt:
+        return "already_patched", str(opt_path)
+
+    inc_target = '#include "Optimizer.h"\n'
+    po_target = (
+        "int Optimizer::PoseOptimization(Frame *pFrame)\n"
+        "{\n"
+        "    g2o::SparseOptimizer optimizer;\n"
+    )
+    if txt.count(inc_target) != 1:
+        raise RuntimeError(f"Anchor 'opt_inc' matched {txt.count(inc_target)} times (expected 1) in {opt_path}")
+    if txt.count(po_target) != 1:
+        raise RuntimeError(f"Anchor 'opt_poseopt' matched {txt.count(po_target)} times (expected 1) in {opt_path}")
+    if check_only:
+        return "ready", str(opt_path)
+
+    _backup_once(opt_path)
+    inc_repl = (
+        '#include "Optimizer.h"\n'
+        "// KR260_TIER3A_INC_BEGIN\n"
+        "#include <algorithm>\n"
+        "#include <cmath>\n"
+        "#include <cstdint>\n"
+        "#include <limits>\n"
+        "// KR260_TIER3A_INC_END\n"
+    )
+    fast_body = (
+        "int Optimizer::PoseOptimization(Frame *pFrame)\n"
+        "{\n"
+        "    // KR260_TIER3A_POSEOPT_BEGIN\n"
+        "    // Direct 6x6 stack-allocated Levenberg-Marquardt fast path for monocular Pinhole\n"
+        "    // frames matching upstream g2o Huber/chi2/LM semantics with zero heap churn.\n"
+        "    {\n"
+        "        bool isMonoPinhole = (!pFrame->mpCamera2 && pFrame->mpCamera &&\n"
+        "                              pFrame->mpCamera->GetType() == GeometricCamera::CAM_PINHOLE);\n"
+        "        struct Kr260MonoObs {\n"
+        "            Eigen::Vector3d Xw;\n"
+        "            double u;\n"
+        "            double v;\n"
+        "            double invSigma2;\n"
+        "            size_t idx;\n"
+        "            uint8_t outlier;\n"
+        "        };\n"
+        "        thread_local std::vector<Kr260MonoObs> vObs;\n"
+        "        if (isMonoPinhole) {\n"
+        "            const int N = pFrame->N;\n"
+        "            vObs.clear();\n"
+        "            if (vObs.capacity() < static_cast<size_t>(std::max(N, 512)))\n"
+        "                vObs.reserve(static_cast<size_t>(std::max(N, 512)));\n"
+        "            {\n"
+        "                unique_lock<mutex> lock(MapPoint::mGlobalMutex);\n"
+        "                for (int i = 0; i < N; ++i) {\n"
+        "                    MapPoint* pMP = pFrame->mvpMapPoints[i];\n"
+        "                    if (!pMP) continue;\n"
+        "                    if (pFrame->mvuRight[i] >= 0.0f) {\n"
+        "                        isMonoPinhole = false;\n"
+        "                        break;\n"
+        "                    }\n"
+        "                    pFrame->mvbOutlier[i] = false;\n"
+        "                    const cv::KeyPoint &kpUn = pFrame->mvKeysUn[i];\n"
+        "                    Kr260MonoObs obs;\n"
+        "                    obs.Xw = pMP->GetWorldPos().cast<double>();\n"
+        "                    obs.u = static_cast<double>(kpUn.pt.x);\n"
+        "                    obs.v = static_cast<double>(kpUn.pt.y);\n"
+        "                    obs.invSigma2 = static_cast<double>(pFrame->mvInvLevelSigma2[kpUn.octave]);\n"
+        "                    obs.idx = static_cast<size_t>(i);\n"
+        "                    obs.outlier = 0;\n"
+        "                    vObs.push_back(obs);\n"
+        "                }\n"
+        "            }\n"
+        "        }\n"
+        "        if (isMonoPinhole) {\n"
+        "            const int nInitial = static_cast<int>(vObs.size());\n"
+        "            if (nInitial < 3) return 0;\n"
+        "            const double fx = static_cast<double>(pFrame->mpCamera->getParameter(0));\n"
+        "            const double fy = static_cast<double>(pFrame->mpCamera->getParameter(1));\n"
+        "            const double cx = static_cast<double>(pFrame->mpCamera->getParameter(2));\n"
+        "            const double cy = static_cast<double>(pFrame->mpCamera->getParameter(3));\n"
+        "            const Sophus::SE3<float> Tcw_init = pFrame->GetPose();\n"
+        "            const g2o::SE3Quat T_init(Tcw_init.unit_quaternion().cast<double>(),\n"
+        "                                      Tcw_init.translation().cast<double>());\n"
+        "            g2o::SE3Quat T_cur = T_init;\n"
+        "            constexpr double chi2Th = 5.991;\n"
+        "            const double delta = std::sqrt(chi2Th);\n"
+        "            auto evalActiveChi2 = [&](const g2o::SE3Quat &T, bool useHuber) -> double {\n"
+        "                const Eigen::Matrix3d R = T.rotation().toRotationMatrix();\n"
+        "                const Eigen::Vector3d t = T.translation();\n"
+        "                double sum = 0.0;\n"
+        "                for (const Kr260MonoObs &o : vObs) {\n"
+        "                    if (o.outlier) continue;\n"
+        "                    const Eigen::Vector3d Pc = R * o.Xw + t;\n"
+        "                    if (Pc.z() == 0.0 || !Pc.allFinite()) return std::numeric_limits<double>::infinity();\n"
+        "                    const double invz = 1.0 / Pc.z();\n"
+        "                    const double ex = o.u - (fx * Pc.x() * invz + cx);\n"
+        "                    const double ey = o.v - (fy * Pc.y() * invz + cy);\n"
+        "                    const double e2 = o.invSigma2 * (ex * ex + ey * ey);\n"
+        "                    if (!std::isfinite(e2)) return std::numeric_limits<double>::infinity();\n"
+        "                    if (useHuber && e2 > chi2Th)\n"
+        "                        sum += 2.0 * std::sqrt(e2) * delta - chi2Th;\n"
+        "                    else\n"
+        "                        sum += e2;\n"
+        "                }\n"
+        "                return sum;\n"
+        "            };\n"
+        "            int nBad = 0;\n"
+        "            for (int it = 0; it < 4; ++it) {\n"
+        "                const bool useHuber = (it < 3);\n"
+        "                T_cur = T_init;\n"
+        "                int nActive = 0;\n"
+        "                for (const Kr260MonoObs &o : vObs) if (!o.outlier) ++nActive;\n"
+        "                if (nActive > 0) {\n"
+        "                    double lambda = -1.0;\n"
+        "                    double ni = 2.0;\n"
+        "                    int nBadIter = 0;\n"
+        "                    for (int lm = 0; lm < 10; ++lm) {\n"
+        "                        const Eigen::Matrix3d R = T_cur.rotation().toRotationMatrix();\n"
+        "                        const Eigen::Vector3d t = T_cur.translation();\n"
+        "                        Eigen::Matrix<double, 6, 6> H;\n"
+        "                        Eigen::Matrix<double, 6, 1> b;\n"
+        "                        H.setZero();\n"
+        "                        b.setZero();\n"
+        "                        double curChi = 0.0;\n"
+        "                        for (const Kr260MonoObs &o : vObs) {\n"
+        "                            if (o.outlier) continue;\n"
+        "                            const Eigen::Vector3d Pc = R * o.Xw + t;\n"
+        "                            const double x = Pc.x();\n"
+        "                            const double y = Pc.y();\n"
+        "                            const double z = Pc.z();\n"
+        "                            if (z == 0.0) continue;\n"
+        "                            const double invz = 1.0 / z;\n"
+        "                            const double invz2 = invz * invz;\n"
+        "                            const double ex = o.u - (fx * x * invz + cx);\n"
+        "                            const double ey = o.v - (fy * y * invz + cy);\n"
+        "                            const double e2 = o.invSigma2 * (ex * ex + ey * ey);\n"
+        "                            double w = o.invSigma2;\n"
+        "                            if (useHuber && e2 > chi2Th) {\n"
+        "                                const double sqrte = std::sqrt(e2);\n"
+        "                                curChi += 2.0 * sqrte * delta - chi2Th;\n"
+        "                                w = o.invSigma2 * (delta / sqrte);\n"
+        "                            } else {\n"
+        "                                curChi += e2;\n"
+        "                            }\n"
+        "                            const double j0[6] = {\n"
+        "                                fx * x * y * invz2,\n"
+        "                                -fx * (1.0 + x * x * invz2),\n"
+        "                                fx * y * invz,\n"
+        "                                -fx * invz,\n"
+        "                                0.0,\n"
+        "                                fx * x * invz2\n"
+        "                            };\n"
+        "                            const double j1[6] = {\n"
+        "                                fy * (1.0 + y * y * invz2),\n"
+        "                                -fy * x * y * invz2,\n"
+        "                                -fy * x * invz,\n"
+        "                                0.0,\n"
+        "                                -fy * invz,\n"
+        "                                fy * y * invz2\n"
+        "                            };\n"
+        "                            for (int r = 0; r < 6; ++r) {\n"
+        "                                const double wj0r = w * j0[r];\n"
+        "                                const double wj1r = w * j1[r];\n"
+        "                                b(r) -= wj0r * ex + wj1r * ey;\n"
+        "                                for (int c = r; c < 6; ++c)\n"
+        "                                    H(r, c) += wj0r * j0[c] + wj1r * j1[c];\n"
+        "                            }\n"
+        "                        }\n"
+        "                        for (int r = 1; r < 6; ++r)\n"
+        "                            for (int c = 0; c < r; ++c)\n"
+        "                                H(r, c) = H(c, r);\n"
+        "                        const double iniChi = curChi;\n"
+        "                        if (lm == 0) {\n"
+        "                            double maxDiag = 0.0;\n"
+        "                            for (int j = 0; j < 6; ++j)\n"
+        "                                maxDiag = std::max(maxDiag, std::fabs(H(j, j)));\n"
+        "                            lambda = 1e-5 * maxDiag;\n"
+        "                            ni = 2.0;\n"
+        "                            nBadIter = 0;\n"
+        "                        }\n"
+        "                        int qmax = 0;\n"
+        "                        double rho = 0.0;\n"
+        "                        while (qmax < 10) {\n"
+        "                            Eigen::Matrix<double, 6, 6> H_damp = H;\n"
+        "                            for (int j = 0; j < 6; ++j) H_damp(j, j) += lambda;\n"
+        "                            Eigen::LDLT<Eigen::Matrix<double, 6, 6>> ldlt(H_damp);\n"
+        "                            const bool pos = (ldlt.info() == Eigen::Success && ldlt.isPositive());\n"
+        "                            Eigen::Matrix<double, 6, 1> dx = Eigen::Matrix<double, 6, 1>::Zero();\n"
+        "                            if (pos) dx = ldlt.solve(b);\n"
+        "                            const bool ok2 = (pos && dx.allFinite());\n"
+        "                            g2o::SE3Quat T_trial;\n"
+        "                            double tempChi = std::numeric_limits<double>::max();\n"
+        "                            if (ok2) {\n"
+        "                                T_trial = g2o::SE3Quat::exp(dx) * T_cur;\n"
+        "                                tempChi = evalActiveChi2(T_trial, useHuber);\n"
+        "                            }\n"
+        "                            const double scale = dx.dot(lambda * dx + b) + 1e-3;\n"
+        "                            rho = (curChi - tempChi) / scale;\n"
+        "                            if (rho > 0.0 && std::isfinite(tempChi)) {\n"
+        "                                double alpha = 1.0 - std::pow(2.0 * rho - 1.0, 3);\n"
+        "                                alpha = std::max(1.0 / 3.0, std::min(2.0 / 3.0, alpha));\n"
+        "                                lambda *= alpha;\n"
+        "                                ni = 2.0;\n"
+        "                                curChi = tempChi;\n"
+        "                                T_cur = T_trial;\n"
+        "                                qmax++;\n"
+        "                                break;\n"
+        "                            } else {\n"
+        "                                lambda *= ni;\n"
+        "                                ni *= 2.0;\n"
+        "                                qmax++;\n"
+        "                                if (rho == 0.0) break;\n"
+        "                            }\n"
+        "                        }\n"
+        "                        if (qmax == 10 || rho == 0.0) break;\n"
+        "                        if ((iniChi - curChi) * 1e3 < iniChi) ++nBadIter;\n"
+        "                        else nBadIter = 0;\n"
+        "                        if (nBadIter >= 3) break;\n"
+        "                    }\n"
+        "                }\n"
+        "                const Eigen::Matrix3d R_end = T_cur.rotation().toRotationMatrix();\n"
+        "                const Eigen::Vector3d t_end = T_cur.translation();\n"
+        "                nBad = 0;\n"
+        "                for (Kr260MonoObs &o : vObs) {\n"
+        "                    const Eigen::Vector3d Pc = R_end * o.Xw + t_end;\n"
+        "                    const double invz = 1.0 / Pc.z();\n"
+        "                    const double ex = o.u - (fx * Pc.x() * invz + cx);\n"
+        "                    const double ey = o.v - (fy * Pc.y() * invz + cy);\n"
+        "                    const double chi2 = o.invSigma2 * (ex * ex + ey * ey);\n"
+        "                    if (!(chi2 <= chi2Th)) {\n"
+        "                        o.outlier = 1;\n"
+        "                        pFrame->mvbOutlier[o.idx] = true;\n"
+        "                        ++nBad;\n"
+        "                    } else {\n"
+        "                        o.outlier = 0;\n"
+        "                        pFrame->mvbOutlier[o.idx] = false;\n"
+        "                    }\n"
+        "                }\n"
+        "                if (nInitial < 10) break;\n"
+        "            }\n"
+        "            Sophus::SE3<float> pose(T_cur.rotation().cast<float>(),\n"
+        "                                    T_cur.translation().cast<float>());\n"
+        "            pFrame->SetPose(pose);\n"
+        "            return nInitial - nBad;\n"
+        "        }\n"
+        "    }\n"
+        "    // KR260_TIER3A_POSEOPT_END\n"
+        "    g2o::SparseOptimizer optimizer;\n"
+    )
+    txt = _replace_once(txt, inc_target, inc_repl, "opt_inc", opt_path)
+    txt = _replace_once(txt, po_target, fast_body, "opt_poseopt", opt_path)
+    opt_path.write_text(txt, encoding="utf-8")
+    return "patched", str(opt_path)
+
+
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Apply or revert reversible KR260 FPGA & Option 1+ PS hooks in ORB_SLAM3")
+    ap = argparse.ArgumentParser(description="Apply or revert reversible KR260 FPGA, Option 1+ PS, & Tier 3A-Plus hooks in ORB_SLAM3")
     ap.add_argument(
         "--orbslam3-dir",
         default=os.path.expanduser("~/vslam_ws/ORB_SLAM3"),
@@ -1115,9 +1483,12 @@ def main() -> int:
         orb_dir / "src" / "MapPoint.cc",
         orb_dir / "include" / "KeyFrame.h",
         orb_dir / "src" / "KeyFrame.cc",
+        orb_dir / "src" / "KeyFrameDatabase.cc",
         orb_dir / "src" / "ORBmatcher.cc",
         orb_dir / "src" / "Tracking.cc",
         orb_dir / "src" / "Frame.cc",
+        orb_dir / "src" / "Optimizer.cc",
+        orb_dir / "src" / "LoopClosing.cc",
     ]
     targets = all_targets[2:] if args.ps_only else all_targets
     for p in targets:
@@ -1139,9 +1510,12 @@ def main() -> int:
         _patch_map_point_cc(all_targets[3], args.check),
         _patch_key_frame_h(all_targets[4], args.check),
         _patch_key_frame_cc(all_targets[5], args.check),
-        _patch_orb_matcher(all_targets[6], args.check, ps_only=args.ps_only),
-        _patch_tracking(all_targets[7], args.check),
-        _patch_frame(all_targets[8], args.check),
+        _patch_key_frame_db(all_targets[6], args.check),
+        _patch_orb_matcher(all_targets[7], args.check, ps_only=args.ps_only),
+        _patch_tracking(all_targets[8], args.check),
+        _patch_frame(all_targets[9], args.check),
+        _patch_optimizer(all_targets[10], args.check),
+        _patch_loop_closing(all_targets[11], args.check),
     ])
     for status, path in results:
         print(f"[{status.upper()}] {path}")
