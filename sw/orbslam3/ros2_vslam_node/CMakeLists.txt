@@ -20,6 +20,7 @@ find_package(cv_bridge REQUIRED)
 find_package(tf2_ros REQUIRED)
 find_package(image_transport REQUIRED)
 find_package(OpenCV REQUIRED)
+find_package(Eigen3 REQUIRED)
 
 get_filename_component(SW_ORBSLAM3_DIR "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 
@@ -29,8 +30,10 @@ add_executable(vslam_kr260_node
 )
 
 target_include_directories(vslam_kr260_node PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/include
   ${SW_ORBSLAM3_DIR}
   ${OpenCV_INCLUDE_DIRS}
+  ${EIGEN3_INCLUDE_DIR}
 )
 target_compile_definitions(vslam_kr260_node PRIVATE HAVE_OPENCV)
 
@@ -47,14 +50,12 @@ ament_target_dependencies(vslam_kr260_node
 target_link_libraries(vslam_kr260_node ${OpenCV_LIBS} ${CMAKE_DL_LIBS})
 
 if(ENABLE_ORBSLAM3)
-  find_package(Eigen3 REQUIRED)
   target_compile_definitions(vslam_kr260_node PRIVATE ENABLE_ORBSLAM3 COMPILEDWITHC11)
   target_include_directories(vslam_kr260_node PRIVATE
     ${ORBSLAM3_DIR}
     ${ORBSLAM3_DIR}/include
     ${ORBSLAM3_DIR}/include/CameraModels
     ${ORBSLAM3_DIR}/Thirdparty/Sophus
-    ${EIGEN3_INCLUDE_DIR}
   )
   target_link_libraries(vslam_kr260_node
     ${ORBSLAM3_DIR}/lib/libORB_SLAM3.so
@@ -65,6 +66,9 @@ endif()
 
 install(TARGETS vslam_kr260_node
   DESTINATION lib/${PROJECT_NAME}
+)
+install(DIRECTORY include/
+  DESTINATION include
 )
 install(DIRECTORY launch
   DESTINATION share/${PROJECT_NAME}
